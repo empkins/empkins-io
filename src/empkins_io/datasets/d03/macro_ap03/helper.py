@@ -54,4 +54,4 @@ def _load_mocap_data(
         start = start.tz_convert("Europe/Berlin")
 
         # raise ValueError("Mocap recording shorter than phase")
-    return data,start
+    return data, start

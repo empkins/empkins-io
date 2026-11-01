@@ -1,3 +1,4 @@
+from empkins_io.utils.exceptions import SyncDataNotFoundError, TimestampDataNotFoundError
 import json
 from collections.abc import Sequence
 from functools import cached_property, lru_cache
@@ -211,7 +212,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         if not self.sync_path.exists():
             subject_id = self.subject
             condition = self.condition
-            raise SyncDataNotFoundException(f"Sync data not found for subject {subject_id} and condition {condition}.")
+            raise SyncDataNotFoundError(f"Sync data not found for subject {subject_id} and condition {condition}.")
 
         with open(self.sync_path) as f:
             sync_data = json.load(f, cls=JSONDecoder)
@@ -254,7 +255,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         if not file_path.exists():
             subject_id = self.subject
             condition = self.condition
-            raise TimestampDataNotFoundException(
+            raise TimestampDataNotFoundError(
                 f"Timestamp data not found for subject {subject_id} and condition {condition}."
             )
         df = pd.read_csv(file_path, header=0, index_col=0)

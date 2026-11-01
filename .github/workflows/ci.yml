@@ -1,0 +1,27 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --locked --all-extras
+      - run: uv run --no-sync poe ci_check
+      - run: uv run --no-sync poe test
+      - run: uv build --no-sources
+      - name: Install wheel in a clean environment
+        run: |
+          uv venv /tmp/wheel-smoke --python ${{ matrix.python }}
+          uv pip install --python /tmp/wheel-smoke/bin/python dist/*.whl
+          cd /tmp
+          /tmp/wheel-smoke/bin/python -c "import empkins_io"

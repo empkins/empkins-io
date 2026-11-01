@@ -9,6 +9,7 @@ pressure matrices, and subject-specific metadata.
 Each function returns a cleaned and standardized `pandas.DataFrame`, often with
 multi-level column indices describing biomechanical measurement properties.
 """
+
 from itertools import product
 from pathlib import Path
 

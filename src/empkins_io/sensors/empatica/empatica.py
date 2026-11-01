@@ -1,4 +1,5 @@
 """Class for reading data from empatica. Can be used for single files and folders containing multiple -avro files."""
+
 import warnings
 from collections.abc import Sequence
 from functools import lru_cache

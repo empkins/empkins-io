@@ -30,7 +30,7 @@ _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 
 class MacroBaseDataset(Dataset):
     base_path: path_t
-    #data_tabular_path: path_t
+    # data_tabular_path: path_t
     use_cache: bool
     _sample_times_saliva: tuple[int] = (-40, -1, 15, 25, 35, 45, 60, 75)
     _sample_times_bloodspot: tuple[int] = (-40, 60)
@@ -105,7 +105,6 @@ class MacroBaseDataset(Dataset):
 
     def create_index(self):
         if self.base_path.joinpath("data_per_subject").exists():
-
             subject_ids = [
                 subject_dir.name
                 for subject_dir in get_subject_dirs(self.base_path.joinpath("data_per_subject"), "VP_*")
@@ -267,9 +266,7 @@ class MacroBaseDataset(Dataset):
     def questionnaire(self) -> pd.DataFrame:
         if self.is_single(["condition"]):
             raise ValueError("Questionnaire data can not be accessed for a single condition!")
-        data = load_questionnaire_data(
-            self.base_path.joinpath("questionnaire/questionnaire_data.xlsx")
-        )
+        data = load_questionnaire_data(self.base_path.joinpath("questionnaire/questionnaire_data.xlsx"))
         subject_ids = self.index["subject"].unique()
         return data.loc[subject_ids]
 
@@ -282,6 +279,7 @@ class MacroBaseDataset(Dataset):
         subject_ids = self.index["subject"].unique()
         return data.loc[subject_ids]
 """
+
     @property
     def gender(self) -> pd.Series:
         return self.questionnaire["Gender"]
@@ -302,6 +300,7 @@ class MacroBaseDataset(Dataset):
         subject_ids = self.index["subject"].unique()
         conditions = self.index["condition"].unique()
         return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")
+
     """def questionnaire_scores(self) -> pd.DataFrame:
         data_path = self.base_path.joinpath("data_tabular/questionnaires/processed/questionnaire_data_processed.csv")
         if not data_path.exists():
@@ -371,6 +370,7 @@ class MacroBaseDataset(Dataset):
         subject_ids = self.index["subject"].unique()
         return data.loc[subject_ids]
 """
+
     @property
     def day_condition_map(self) -> pd.DataFrame:
         data = pd.read_csv(self.base_path.joinpath("_extras/condition_order.csv"))
@@ -378,6 +378,7 @@ class MacroBaseDataset(Dataset):
         data.index = data.index.set_names("day", level=-1)
         data = pd.DataFrame(data, columns=["condition"])
         return data
+
     """def day_condition_map(self) -> pd.DataFrame:
         data = pd.read_csv(self.data_tabular_path.joinpath("_extras/condition_order.csv"))
         data = data.set_index("subject")[["T1", "T2"]].stack()
@@ -430,7 +431,6 @@ class MacroBaseDataset(Dataset):
         conditions = self.index["condition"].unique()
         return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")
 
-
     """def ecg_output_path(self) -> Path:
         if not self.is_single(None):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
@@ -438,6 +438,7 @@ class MacroBaseDataset(Dataset):
             f"{self.group.subject}/{self.group.condition}/nilspod/processed/ecg"
         )
         return data_path"""
+
     @property
     def ecg_output_path(self) -> Path:
         if not self.is_single(None):
@@ -476,7 +477,9 @@ class MacroBaseDataset(Dataset):
         return data.reindex(subject_ids).dropna()
 
     def _load_questionnaire_data(self) -> pd.DataFrame:
-        data_path = self.base_path.joinpath("questionnaire/questionnaire_total/processed/empkins_macro_questionnaire_data.csv")
+        data_path = self.base_path.joinpath(
+            "questionnaire/questionnaire_total/processed/empkins_macro_questionnaire_data.csv"
+        )
         data = load_questionnaire_data(data_path)
         subject_ids = self.index["subject"].unique()
         return data.loc[subject_ids]
