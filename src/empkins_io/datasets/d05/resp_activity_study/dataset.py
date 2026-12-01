@@ -15,6 +15,7 @@ from .helper import (
     load_raw_biopac_data,
     load_raw_psg_data,
     get_respiration_data_synced,
+    get_respiration_data_cut
 )
 
 from .plotting import (
@@ -145,6 +146,36 @@ class RespirationActivityStudyDataset(Dataset):
             psg_datastreams=self.PSG_DATASTREAMS,
             perform_sync=perform_sync,
         )
+
+    def respiration_synced_single_phases(self, perform_sync: bool = False) -> Dict[str, pd.DataFrame]:
+        """Synchronized respiration data cut into the single breathing phases of the timelog.
+
+        Returns a dictionary with the phase names as keys ("normal_back", "fast_1", "slow", ..., see
+        :func:`~empkins_io.datasets.d05.resp_activity_study.helper.get_phase_names`) and the synchronized data
+        between start and end of the phase as values.
+        """
+        if not self.is_single(["subject"]):
+            raise ValueError(
+                "Respiration data synced can only be accessed for one single participant at once"
+            )
+
+        if not self.data_type == "breathing":
+            raise ValueError(
+                "Respiration data synced can only be accessed for participants with breathing data type"
+            )
+
+        data = get_respiration_data_synced(
+            self.base_path,
+            self.subject,
+            sync_sequence_length_s=self.SYNC_SEQUENCE_LENGTH_s,
+            fs=self.SAMPLING_RATES,
+            biopac_channel_mapping=self.BIOPAC_CHANNEL_MAPPING,
+            psg_datastreams=self.PSG_DATASTREAMS,
+            perform_sync=perform_sync,
+        )
+
+        return get_respiration_data_cut(data, self.timelog)
+
 
     @property
     def activities_overview_plot(self):
