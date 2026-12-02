@@ -14,6 +14,8 @@ from biopsykit.io import load_atimelogger_file
 from empkins_io.sensors.motion_capture.motion_capture_formats import mvnx
 from functools import cached_property, lru_cache
 from empkins_io.datasets.d03.macro_ap03.helper import _load_mocap_data
+from openvida.data import VideoData
+from openvida.media import VideoClipCutter
 
 # _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 _cached_load_mocap_data = lru_cache(maxsize=4)(_load_mocap_data)
@@ -479,8 +481,39 @@ class MacroBaseDataset(Dataset):
             if not self.is_single(["participant", "condition", "phase"]):
                 raise ValueError("Phase timelog can only be accessed for a single recording of a single participant regarding a specific phase in the subset.")
 
-            columns = [f"start_{self.phase}"]
+            phases = [self.phase]
         else:
-            columns = ["start_talk", "start_math"]
+            phases = ["talk","math"]
 
-        return row[columns].reset_index(drop=True)
+        timestamps = {}
+        for phase in phases:
+            dt_start = pd.to_datetime(row[f"start_{phase}"].iloc[0],format="%M:%S")
+            dt_end = dt_start + pd.Timedelta(minutes=5)
+            timestamps[(phase, "start")] = dt_start.strftime("%M:%S")
+            timestamps[(phase, "end")] = dt_end.strftime("%M:%S")
+
+        timelog_df = pd.DataFrame([timestamps])
+        timelog_df.columns = pd.MultiIndex.from_tuples(timelog_df.columns,names=["phase", "start_end"])
+        timelog_df.index = ["time"]
+
+        return timelog_df
+
+    @property
+    def cut_body_video(self) -> VideoData:
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Body video cutting requires a single recording of a single participant in the subset.")
+        
+        timelog = self.phase_timelog_body
+        video_data = VideoData.from_file_path(self.body_video_path)
+
+        if self.use_phases:
+            t_start = timelog[self.phase]["start"].iloc[0]
+            t_end = timelog[self.phase]["end"].iloc[0]
+        else:
+            t_start = timelog["talk"]["start"].iloc[0]
+            t_end = timelog["math"]["end"].iloc[0]
+
+        video_cutter = VideoClipCutter(start_time=t_start, end_time=t_end)
+        video_cutter.transform(video_data)
+
+        return video_cutter.output_
