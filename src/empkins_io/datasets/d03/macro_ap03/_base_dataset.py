@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from itertools import product
 from typing import ClassVar
 from pathlib import Path
+import json
 
 from tpcp import Dataset
 
@@ -14,6 +15,8 @@ from biopsykit.io import load_atimelogger_file
 from empkins_io.sensors.motion_capture.motion_capture_formats import mvnx
 from functools import cached_property, lru_cache
 from empkins_io.datasets.d03.macro_ap03.helper import _load_mocap_data
+from openvida.data import VideoData
+from openvida.media import VideoClipCutter
 
 # _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 _cached_load_mocap_data = lru_cache(maxsize=4)(_load_mocap_data)
@@ -42,107 +45,6 @@ class MacroBaseDataset(Dataset):
 
     PHASES: ClassVar[Sequence[str]] = ["prep", "talk", "math"]
 
-    SUBSET_IRREGULAR_DATA = (
-        ("VP_002", "tsst"),
-        ("VP_015", "ftsst"),
-        ("VP_020", "ftsst"),
-        ("VP_021", "tsst"),
-        ("VP_022", "tsst"),
-        ("VP_102", "ftsst"),
-
-    )
-
-    SUBSET_MISSING_CONDITIONS = (
-        ("VP_037", "tsst"),
-        ("VP_042", "tsst"),
-        ("VP_080", "tsst"),
-        ("VP_094", "ftsst"),
-        ("VP_097", "tsst"),
-        ("VP_130", "ftsst"),
-        ("VP_133", "ftsst"),
-    )
-
-    SUBSETS_WITHOUT_MOCAP = (
-        ("VP_003", "ftsst"),
-        #("VP_004", "tsst"),   #TEST1 and TEST2
-        ("VP_005", "ftsst"),
-        ("VP_010", "tsst"),
-        #("VP_013", "tsst"),     #TEST1 and TEST2
-        ("VP_016", "ftsst"),
-        ("VP_019", "ftsst"), #very short recording
-        ("VP_023", "tsst"),
-        ("VP_025", "ftsst"),
-        ("VP_026", "tsst"), #very short recording
-        ("VP_027", "ftsst"),
-        ("VP_031", "ftsst"),
-        ("VP_033", "ftsst"),
-        ("VP_042", "tsst"), #very short recording
-        ("VP_042", "ftsst"),
-        ("VP_052", "ftsst"), #very short recording
-        ("VP_062", "tsst"),
-        ("VP_063", "ftsst"),
-        ("VP_063", "tsst"),
-        ("VP_065", "tsst"), #very short recording
-        ("VP_071", "ftsst"),
-        ("VP_075", "ftsst"), #very short recording
-        ("VP_080", "tsst"),
-        ("VP_089", "tsst"), #very short recording
-        ("VP_094", "ftsst"),
-        ("VP_094", "tsst"),
-        ("VP_095", "tsst"),
-        ("VP_103", "ftsst"), #maybe just missed while exporting
-        ("VP_104", "ftsst"),#maybe just missed while exporting
-        ("VP_105", "tsst"),#maybe just missed while exporting
-        ("VP_105", "ftsst"),#maybe just missed while exporting
-        ("VP_112", "tsst"),#maybe just missed while exporting
-        ("VP_114", "ftsst"),#maybe just missed while exporting
-        ("VP_115", "ftsst"),#maybe just missed while exporting
-        ("VP_122", "ftsst"),#maybe just missed while exporting
-        ("VP_134", "tsst"),#maybe just missed while exporting
-        ("VP_144", "tsst"),#maybe just missed while exporting
-        ("VP_146", "tsst"),#maybe just missed while exporting
-        ("VP_146", "ftsst"),#maybe just missed while exporting
-        ("VP_147", "tsst"),#maybe just missed while exporting
-        ("VP_150", "tsst"),#maybe just missed while exporting
-        ("VP_152", "tsst"),#maybe just missed while exporting
-        ("VP_153", "ftsst"),#maybe just missed while exporting
-        ("VP_154", "ftsst"),#maybe just missed while exporting
-    )
-
-
-    SUBSETS_WITHOUT_ZEBRIS = (
-        ("VP_001", "ftsst", "math"),  # short recording 190.10 seconds
-        ("VP_015", "ftsst", "math"),  # much shorter # TODO: did not find in short recording check
-        ("VP_016", "tsst", "talk"),  # no data
-        ("VP_016", "tsst", "math"),  # no data
-        ("VP_020", "ftsst", "talk"),  # no data
-        ("VP_020", "ftsst", "math"),  # no data
-        ("VP_023", "ftsst", "math"),  # no data
-        ("VP_024", "tsst", "talk"),  # no data
-        ("VP_024", "tsst", "math"),  # no data
-        ("VP_027", "tsst", "math"),  # short recording of 0.00 seconds
-        ("VP_032", "tsst", "talk"),  # no data
-        ("VP_036", "tsst", "talk"),  # no data
-        ("VP_037", "tsst", "math"),  # short recording 63.87 seconds
-        ("VP_038", "ftsst", "math"),  # short recording of 2.35 seconds
-        ("VP_039", "tsst", "talk"),  # no data
-        ("VP_039", "tsst", "math"),  # no data
-        ("VP_039", "ftsst", "talk"),  # no data
-        ("VP_039", "ftsst", "math"),  # no data
-        ("VP_041", "ftsst", "talk"),  # short recording of 3.28 seconds
-        ("VP_042", "tsst", "talk"),  # no data
-        ("VP_042", "tsst", "math"),  # no data
-        ("VP_043", "tsst", "math"),  # short recording of 195.60 seconds.
-        ("VP_044", "ftsst", "talk"),  # no data
-        ("VP_045", "tsst", "math"),  # short recording of 3.17 seconds
-        ("VP_051", "tsst", "talk"),  # short recording of 160.72 seconds
-        ("VP_059", "tsst", "talk"),  # no data
-        ("VP_069", "ftsst", "talk"),  # no data
-        ("VP_069", "ftsst", "math"),  # no data
-        ("VP_069", "tsst", "talk"),  # no data
-        ("VP_069", "tsst", "math"),  # no data
-    )
-
     def __init__(
         self,
         base_path: path_t,
@@ -152,23 +54,34 @@ class MacroBaseDataset(Dataset):
         use_phases: bool = False,
         include_prep: bool = False,
         exclude_complete_subjects_if_error: bool = True,
-        exclude_irregular_data = True,
+        exclude_irregular_mocap_data = True,
         exclude_without_mocap: bool = True,
         exclude_without_zebris: bool = True,
-        exclude_missing_conditions: bool = True,
+        exclude_skipped_numbers: bool = True,
+        exclude_without_body_audio: bool = True,
+        exclude_without_body_video: bool = True,
+        exclude_discontinuous_body_video: bool = True,
+        exclude_truncated_body_video: bool = True,
+        exclude_shorter_phases_body_video: bool = True,
+        exclude_dropped_out_participants: bool = True,
         use_cache: bool = True,
         verbose: bool = True,
     ):
         # ensure pathlib
         self.base_path = base_path
-        self.data_path = base_path.joinpath(f"macro2_data")
         self.use_phases = use_phases
         self.include_prep = include_prep
         self.exclude_complete_subjects_if_error = exclude_complete_subjects_if_error
-        self.exclude_irregular_data = exclude_irregular_data
+        self.exclude_irregular_mocap_data = exclude_irregular_mocap_data
         self.exclude_without_mocap = exclude_without_mocap
         self.exclude_without_zebris = exclude_without_zebris
-        self.exclude_missing_conditions = exclude_missing_conditions
+        self.exclude_skipped_numbers = exclude_skipped_numbers
+        self.exclude_without_body_audio = exclude_without_body_audio
+        self.exclude_without_body_video = exclude_without_body_video
+        self.exclude_discontinuous_body_video = exclude_discontinuous_body_video
+        self.exclude_truncated_body_video = exclude_truncated_body_video
+        self.exclude_shorter_phases_body_video = exclude_shorter_phases_body_video
+        self.exclude_dropped_out_participants = exclude_dropped_out_participants
 
         self.data_to_exclude = self._find_data_to_exclude(exclude_complete_subjects_if_error)
         self.use_cache = use_cache
@@ -209,14 +122,33 @@ class MacroBaseDataset(Dataset):
 
     def _find_data_to_exclude(self, exclude_complete_subjects_if_error: bool):
         data_to_exclude = []
+        json_path = Path(__file__).parent / "_missing_data.json"
+        if json_path.is_file():
+            with open(json_path, "r") as f:
+                missing_data = json.load(f)
+        else:
+            raise FileNotFoundError(f"No json with missing datasets at {json_path}.")
+
         if self.exclude_without_mocap:
-            data_to_exclude += self.SUBSETS_WITHOUT_MOCAP
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_without_mocap"]]
         if self.exclude_without_zebris:
-            data_to_exclude += self.SUBSETS_WITHOUT_ZEBRIS
-        if self.exclude_missing_conditions:
-            data_to_exclude += self.SUBSET_MISSING_CONDITIONS
-        if self.exclude_irregular_data:
-            data_to_exclude += self.SUBSET_IRREGULAR_DATA
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_without_zebris"]]
+        if self.exclude_skipped_numbers:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_skipped_numbers"]]
+        if self.exclude_irregular_mocap_data:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_irregular_mocap_data"]]
+        if self.exclude_without_body_audio:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_without_body_audio"]]
+        if self.exclude_without_body_video:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_without_body_video"]]
+        if self.exclude_discontinuous_body_video:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_multiple_discontinuous_body_videos"]]
+        if self.exclude_truncated_body_video:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_truncated_body_videos"]]
+        if self.exclude_shorter_phases_body_video:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_shorter_phases_body_video"]]
+        if self.exclude_dropped_out_participants:
+            data_to_exclude += [tuple(x) for x in missing_data["subsets_dropped_out"]]
         if exclude_complete_subjects_if_error:
             data_to_exclude = [x[0] for x in data_to_exclude]
 
@@ -308,7 +240,8 @@ class MacroBaseDataset(Dataset):
     def timelog(self) -> pd.DataFrame:
         participant = self.participant
         condition = self.condition
-        data_path = self.data_path.joinpath(f"timelogs/cleaned")
+
+        data_path = self.base_path.joinpath(f"macro2_data/timelogs/cleaned")
         file_path = data_path.joinpath(f"{participant.lower()}_{condition}_timelog.csv")
         if not file_path.exists():
             raise TimelogNotFoundError(
@@ -355,9 +288,10 @@ class MacroBaseDataset(Dataset):
         return data_total
 
     def _get_mocap_data(self, participant: str, condition: str, *, verbose: bool = True) -> pd.DataFrame:
+        data_path = self.base_path.joinpath(f"macro2_data")
         if self.use_cache:
-            return _cached_load_mocap_data(self.data_path, participant, condition, verbose=verbose)
-        return _load_mocap_data(self.data_path, participant, condition, verbose=verbose)
+            return _cached_load_mocap_data(data_path, participant, condition, verbose=verbose)
+        return _load_mocap_data(data_path, participant, condition, verbose=verbose)
 
     @property
     def zebris(self) -> pd.DataFrame | None:
@@ -367,7 +301,7 @@ class MacroBaseDataset(Dataset):
         condition = self.group_label.condition
         phase = self.group_label.phase
 
-        folder_path = self.data_path.joinpath("zebris", "processed", p_id, condition, phase)
+        folder_path = self.base_path.joinpath("macro2_data","zebris", "processed", p_id, condition, phase)
         try:
             zebris_dataset = ZebrisDataset.from_folder(folder_path)
             return zebris_dataset.data_as_df()
@@ -421,7 +355,7 @@ class MacroBaseDataset(Dataset):
         p_id = self.group_label.participant
         condition = self.group_label.condition
         phase = self.group_label.phase
-        folder_path = self.data_path.joinpath("zebris", "processed", p_id, condition, phase)
+        folder_path = self.base_path.joinpath("macro2_data","zebris", "processed", p_id, condition, phase)
         try:
             zebris_dataset = ZebrisDataset.from_folder(folder_path)
             return zebris_dataset.aggregated_data
@@ -462,7 +396,7 @@ class MacroBaseDataset(Dataset):
     @property
     def face_video_path(self) -> Path:
         raise NotImplementedError("Face video path property is not implemented yet.")
-
+    
     @property
     def phase_timelog_body(self) -> pd.DataFrame:
         if not self.is_single(["participant", "condition"]):
@@ -470,17 +404,46 @@ class MacroBaseDataset(Dataset):
 
         file_path = self.base_path / "timelogs" / "converted_body_labels_macro2.xlsx"
         if not file_path.is_file():
-            raise TimelogNotFoundError("Please run converting_body_timestamps.ipynb first to generate the timelog file of the body videos.")
+            raise TimelogNotFoundError(f"No phase timelog of the body videos exists at {file_path}.")
 
-        timelog = pd.read_excel(file_path)
+        timelog = pd.read_excel(file_path, dtype={"start_talk": str, "end_talk": str, "start_math": str, "end_math": str})
         row = timelog[(timelog["subject"] == self.participant) & (timelog["condition"] == self.condition)]
 
         if self.use_phases:
             if not self.is_single(["participant", "condition", "phase"]):
                 raise ValueError("Phase timelog can only be accessed for a single recording of a single participant regarding a specific phase in the subset.")
 
-            columns = [f"start_{self.phase}"]
+            phases = [self.phase]
         else:
-            columns = ["start_talk", "start_math"]
+            phases = ["talk","math"]
 
-        return row[columns].reset_index(drop=True)
+        timestamps = {}
+        for phase in phases:
+            timestamps[(phase, "start")] = row[f"start_{phase}"].iloc[0]
+            timestamps[(phase, "end")] = row[f"end_{phase}"].iloc[0]
+
+        timelog_df = pd.DataFrame([timestamps])
+        timelog_df.columns = pd.MultiIndex.from_tuples(timelog_df.columns,names=["phase", "start_end"])
+        timelog_df.index = ["time"]
+
+        return timelog_df
+
+    @property
+    def cut_body_video(self) -> VideoData:
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Body video cutting requires a single recording of a single participant in the subset.")
+        
+        timelog = self.phase_timelog_body
+        video_data = VideoData.from_file_path(self.body_video_path)
+
+        if self.use_phases:
+            t_start = timelog[self.phase]["start"].iloc[0]
+            t_end = timelog[self.phase]["end"].iloc[0]
+        else:
+            t_start = timelog["talk"]["start"].iloc[0]
+            t_end = timelog["math"]["end"].iloc[0]
+
+        video_cutter = VideoClipCutter(start_time=t_start, end_time=t_end)
+        video_cutter.transform(video_data)
+
+        return video_cutter.output_
