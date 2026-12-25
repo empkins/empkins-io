@@ -50,6 +50,11 @@ def _remove_if_same(output: Path, stat: os.stat_result) -> None:
 
 
 def _current_umask() -> int:
+    """Return the process umask.
+
+    The umask can only be read by setting it, so it is briefly set to 0 process-wide. This is not thread-safe:
+    files created by other threads in that moment get unrestricted permissions.
+    """
     mask = os.umask(0)
     os.umask(mask)
     return mask

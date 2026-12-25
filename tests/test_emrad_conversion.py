@@ -1,9 +1,7 @@
 import os
 import sqlite3
 import stat
-import warnings
 import struct
-
 from pathlib import Path
 
 import h5py
@@ -261,8 +259,9 @@ def test_rollback_keeps_files_replaced_by_someone_else(tmp_path, monkeypatch):
 
     def link(src, dst, *args, **kwargs):
         if Path(dst) == foreign:
-            first.unlink()
-            first.write_bytes(b"someone else")
+            # Both inodes must exist at the same time, otherwise the file system may reuse the freed inode.
+            (tmp_path / "other").write_bytes(b"someone else")
+            os.replace(tmp_path / "other", first)
             foreign.write_bytes(b"foreign")
         return real_link(src, dst, *args, **kwargs)
 
