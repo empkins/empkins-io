@@ -50,6 +50,21 @@ A plain `uv sync` also restores the remote versions but drops the extras of this
 `poe deps_remote` instead (or `uv sync --locked --all-extras --group dev`). The sync arguments can be overridden with
 `UV_DEPS_SYNC_ARGS`, which must still include the group that provides poe and `packaging` (e.g. `--group dev`).
 
+## Migration: `cut_body_video()` removed
+
+`MacroBaseDataset.cut_body_video` (macro_ap03) was removed; empkins-io no longer contains any openvida code. Use the
+new property `body_video_cut_times` (the unchanged start/end strings from the body timelog) together with openvida in
+your analysis code:
+
+```python
+from openvida.data import VideoData
+from openvida.media import VideoClipCutter
+
+t_start, t_end = dataset.body_video_cut_times
+video = VideoData.from_file_path(dataset.body_video_path)
+clip = VideoClipCutter(start_time=t_start, end_time=t_end).transform(video).output_
+```
+
 ## Optional backends
 
 Install `empkins-io[opencv]` for video checks and `empkins-io[psg]` for EDF/PSG loading.

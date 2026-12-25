@@ -2,7 +2,6 @@ from collections.abc import Sequence
 from itertools import product
 from typing import ClassVar
 from pathlib import Path
-from typing import TYPE_CHECKING
 import json
 
 from tpcp import Dataset
@@ -16,9 +15,6 @@ from biopsykit.io import load_atimelogger_file
 from empkins_io.sensors.motion_capture.motion_capture_formats import mvnx
 from functools import cached_property, lru_cache
 from empkins_io.datasets.d03.macro_ap03.helper import _load_mocap_data
-
-if TYPE_CHECKING:
-    from openvida.data import VideoData
 
 # _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 _cached_load_mocap_data = lru_cache(maxsize=4)(_load_mocap_data)
@@ -435,19 +431,44 @@ class MacroBaseDataset(Dataset):
         return timelog_df
 
     @property
-    def cut_body_video(self) -> "VideoData":
-        # openvida is not a dependency of empkins-io and must be installed separately, so import it lazily
-        try:
+    def body_video_cut_times(self) -> tuple[str, str]:
+        """Start and end time for cutting the body video to the phase(s) of this recording.
+
+        The times are taken unchanged from :attr:`phase_timelog_body`, i.e. as strings in the format of the
+        ``converted_body_labels_macro2.xlsx`` timelog (no conversion is applied).
+
+        If ``use_phases`` is ``True``, these are the start and end of the selected phase (:attr:`phase`). Otherwise,
+        the start of the "talk" phase and the end of the "math" phase are returned.
+
+        Returns
+        -------
+        tuple of str
+            ``(start, end)`` time of the cut, as read from the timelog.
+
+        Raises
+        ------
+        ValueError
+            If the subset does not contain a single recording of a single participant (and phase, if ``use_phases``).
+
+        Examples
+        --------
+        Cutting the body video with openvida (not a dependency of empkins-io, install it separately):
+
+
+        .. code-block:: python
+
             from openvida.data import VideoData
             from openvida.media import VideoClipCutter
-        except ImportError as exc:
-            raise ImportError("`cut_body_video` requires openvida, which must be installed separately.") from exc
 
+            t_start, t_end = dataset.body_video_cut_times
+            video = VideoData.from_file_path(dataset.body_video_path)
+            clip = VideoClipCutter(start_time=t_start, end_time=t_end).transform(video).output_
+
+        """
         if not self.is_single(["participant", "condition"]):
             raise ValueError("Body video cutting requires a single recording of a single participant in the subset.")
 
         timelog = self.phase_timelog_body
-        video_data = VideoData.from_file_path(self.body_video_path)
 
         if self.use_phases:
             t_start = timelog[self.phase]["start"].iloc[0]
@@ -456,7 +477,4 @@ class MacroBaseDataset(Dataset):
             t_start = timelog["talk"]["start"].iloc[0]
             t_end = timelog["math"]["end"].iloc[0]
 
-        video_cutter = VideoClipCutter(start_time=t_start, end_time=t_end)
-        video_cutter.transform(video_data)
-
-        return video_cutter.output_
+        return t_start, t_end
