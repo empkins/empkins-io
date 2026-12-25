@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 
+import numpy as np
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_has_column_multiindex
 from scipy.spatial.transform import Rotation
@@ -69,13 +70,14 @@ def euler_to_quat(data: pd.DataFrame, seq: str | None = "xyz", degrees: bool | N
     Returns
     -------
     :class:`~pd.DataFrame`
-        dataframe with rotation data transformed to quaternions.
+        dataframe with rotation data transformed to quaternions. The columns are labeled in the order returned by
+        :meth:`scipy.spatial.transform.Rotation.as_quat`, i.e., ``x``, ``y``, ``z``, ``w``.
 
     """
-    # print(data)
     rot_euler = Rotation.from_euler(seq, data, degrees=degrees)
     rot_quat = rot_euler.as_quat()
-    columns = _get_cols_multiindex(data, list("wxyz"))
+    # scipy returns quaternions in scalar-last order (x, y, z, w) => label the columns accordingly
+    columns = _get_cols_multiindex(data, list(_QUAT_AXES))
     return pd.DataFrame(data=rot_quat, columns=columns, index=data.index)
 
 
@@ -142,16 +144,20 @@ def quat_to_euler(data: pd.DataFrame, seq: str | None = "xyz", degrees: bool | N
     Returns
     -------
     :class:`~pd.DataFrame`
-        dataframe with rotation data transformed to euler angles.
+        dataframe with rotation data transformed to euler angles. The columns are in the order of ``seq``.
+
+    Raises
+    ------
+    ValueError
+        if the quaternion axes ``x``, ``y``, ``z``, ``w`` are not (uniquely) labeled in the last column level.
 
     """
-    # print(data)
-    rot_quat = Rotation.from_quat(data)
+    rot_quat = Rotation.from_quat(_get_quat_xyzw(data))
     rot_euler = rot_quat.as_euler(seq, degrees=degrees)
+    # keep the order of the rotation sequence: the euler angle columns are *not* sorted alphabetically because the
+    # column order is the only place where the rotation sequence is encoded
     columns = _get_cols_multiindex(data, list(seq))
-    rot_euler = pd.DataFrame(data=rot_euler, columns=columns, index=data.index)
-    rot_euler = rot_euler.reindex(columns=sorted(seq), level="axis")
-    return rot_euler
+    return pd.DataFrame(data=rot_euler, columns=columns, index=data.index)
 
 
 def rotate_quat_hierarchical(
@@ -174,17 +180,21 @@ def rotate_quat_hierarchical(
     Returns
     -------
     :class:`~pd.DataFrame`
-        dataframe with rotated quaternion data. Either all columns of ``data`` or only the columns specified by
-        ``columns``.
+        dataframe with rotated quaternion data in the same column layout (labels and order) as ``data``. Either all
+        columns of ``data`` or only the columns specified by ``columns``.
+
+    Raises
+    ------
+    ValueError
+        if the quaternion axes ``x``, ``y``, ``z``, ``w`` are not (uniquely) labeled in the last column level.
 
     """
     if columns is None:
-        columns = data.columns
+        columns = data.columns.get_level_values(level=0).unique()
     data_out = {}
 
     for col in columns:
-        corr_quat = rotate_quat(data[col], data_rot[col])
-        data_out[col] = pd.DataFrame(corr_quat, index=data.index, columns=data[col].columns)
+        data_out[col] = rotate_quat(data[col], data_rot[col])
     return pd.concat(data_out, names=[data.columns.names[0]], axis=1)
 
 
@@ -201,12 +211,17 @@ def rotate_quat(data: pd.DataFrame, data_rot: pd.DataFrame) -> pd.DataFrame:
     Returns
     -------
     :class:`~pd.DataFrame`
-        dataframe with rotated quaternion data.
+        dataframe with rotated quaternion data in the same column layout (labels and order) as ``data``.
+
+    Raises
+    ------
+    ValueError
+        if the quaternion axes ``x``, ``y``, ``z``, ``w`` are not (uniquely) labeled in the last column level.
 
     """
-    # get quaternions of data and rotation quaternions
-    data_quat = Rotation.from_quat(data)
-    rot_quat = Rotation.from_quat(data_rot)
+    # get quaternions of data and rotation quaternions (columns are sorted by label to scalar-last order first)
+    data_quat = Rotation.from_quat(_get_quat_xyzw(data))
+    rot_quat = Rotation.from_quat(_get_quat_xyzw(data_rot))
     # save the initial quaternion
     start_quat = rot_quat[0]
     # get inverse rotation quaternion
@@ -215,7 +230,28 @@ def rotate_quat(data: pd.DataFrame, data_rot: pd.DataFrame) -> pd.DataFrame:
     corr_quat = data_quat * rot_quat_inv
     # multiply by initial quaternion
     corr_quat_out = corr_quat * start_quat
-    return corr_quat_out.as_quat()
+    # as_quat() is in (x, y, z, w) order => bring it back to the column order of the input
+    order = [_QUAT_AXES.index(axis) for axis in _quat_axis_labels(data)]
+    return pd.DataFrame(corr_quat_out.as_quat()[:, order], index=data.index, columns=data.columns)
+
+
+_QUAT_AXES = "xyzw"
+
+
+def _quat_axis_labels(data: pd.DataFrame) -> list[str]:
+    labels = list(data.columns.get_level_values(-1))
+    if len(labels) != len(_QUAT_AXES) or sorted(labels) != sorted(_QUAT_AXES):
+        raise ValueError(
+            f"Quaternion data must have exactly four columns labeled {list(_QUAT_AXES)} in the last column level, "
+            f"got {labels}. Rename the columns first (e.g., 'q0'..'q3' to the corresponding axis labels)."
+        )
+    return labels
+
+
+def _get_quat_xyzw(data: pd.DataFrame) -> np.ndarray:
+    """Return the quaternion values as array in scalar-last order (x, y, z, w), sorted by the axis labels."""
+    labels = _quat_axis_labels(data)
+    return data.to_numpy()[:, [labels.index(axis) for axis in _QUAT_AXES]]
 
 
 def _get_cols_multiindex(data, axis_cols):
@@ -223,4 +259,4 @@ def _get_cols_multiindex(data, axis_cols):
         col_vals = data.columns.droplevel(-1)
         col_list = [list(col_vals.get_level_values(col).unique()) for col in col_vals.names]
         return pd.MultiIndex.from_product([*col_list, axis_cols], names=[*list(col_vals.names), "axis"])
-    return pd.Index(axis_cols, name=["axis"])
+    return pd.Index(axis_cols, name="axis")
