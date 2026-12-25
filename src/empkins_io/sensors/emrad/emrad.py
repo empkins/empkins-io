@@ -176,7 +176,9 @@ class EmradDataset:
 
         with h5py.File(path, mode="r") as handle:
             if "Radar" not in handle:
-                raise InvalidFileFormatError("Expected HDF5 file with a Radar group")
+                raise InvalidFileFormatError(
+                    f"Invalid file format! Expected HDF5 file with 'Radar' as key. Got {list(handle.keys())}."
+                )
             group = handle["Radar"]
             start_time = group.attrs["start"]
             data = {

@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import stat
+import warnings
 import struct
 
 from pathlib import Path
@@ -164,6 +166,130 @@ def test_single_measurement_matches_legacy_output(tmp_path, gap):
             ("rad1", "rad2", "rad3", "rad4"), ([0, 1, 8, 9], [2, 3, 8, 9], [4, 5, 8, 9], [6, 7, 8, 9])
         ):
             np.testing.assert_array_equal(hf["Radar"][name][:], legacy[:, cols])
-            assert hf["Radar"][name].dtype.kind == ("f" if gap else "i")
+            assert hf["Radar"][name].dtype == (np.float64 if gap else np.int64)
         assert hf["Radar"].attrs["measurement_id"] == 7
         assert hf["Radar"].attrs["sensor_id"] == 3
+
+
+def test_output_permissions_follow_umask(tmp_path):
+    path = tmp_path / "sensor.db"
+    database(path)
+    old = os.umask(0o022)
+    try:
+        (output,) = EmradFileConverter(path).convert_db_to_h5()
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(output.stat().st_mode) == 0o666 & ~0o022
+
+
+def test_wrong_extension_raises_file_extension_error(tmp_path):
+    from biopsykit.utils.exceptions import FileExtensionError
+
+    with pytest.raises(FileExtensionError):
+        EmradFileConverter(tmp_path / "sensor.txt").convert_db_to_h5()
+
+
+def test_database_without_measurements_warns_and_returns_empty(tmp_path):
+    path = tmp_path / "sensor.db"
+    database(path, 0)
+    with pytest.warns(UserWarning, match="no measurements"):
+        assert EmradFileConverter(path).convert_db_to_h5() == ()
+    assert not list(tmp_path.glob("*.h5"))
+
+
+def test_measurement_without_packets_raises(tmp_path):
+    path = tmp_path / "sensor.db"
+    database(path)
+    with sqlite3.connect(path) as connection:
+        connection.execute("DELETE FROM packets")
+    with pytest.raises(ValueError, match="no packets"):
+        EmradFileConverter(path).convert_db_to_h5()
+
+
+def test_extra_measurement_columns_are_tolerated(tmp_path):
+    path = tmp_path / "sensor.db"
+    database(path)
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE measurements ADD COLUMN extra TEXT")
+    (output,) = EmradFileConverter(path).convert_db_to_h5()
+    assert output.exists()
+
+
+def _race_on_second_output(monkeypatch, tmp_path, *, hardlinks):
+    """Make a foreign ``_2.h5`` appear exactly when the second output is published."""
+    foreign = tmp_path / "sensor_measurement_2.h5"
+    real_link, real_open = os.link, os.open
+
+    def create_foreign():
+        foreign.write_bytes(b"foreign")
+
+    def link(src, dst, *args, **kwargs):
+        if Path(dst) == foreign:
+            create_foreign()
+        if not hardlinks:
+            raise OSError(1, "Operation not permitted")
+        return real_link(src, dst, *args, **kwargs)
+
+    def open_(file, flags, *args, **kwargs):
+        if Path(file) == foreign and not foreign.exists():
+            create_foreign()
+        return real_open(file, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "link", link)
+    monkeypatch.setattr(os, "open", open_)
+    return foreign
+
+
+@pytest.mark.parametrize("hardlinks", [True, False])
+def test_failed_publish_rolls_back_earlier_outputs(tmp_path, monkeypatch, hardlinks):
+    path = tmp_path / "sensor.db"
+    database(path, 2)
+    foreign = _race_on_second_output(monkeypatch, tmp_path, hardlinks=hardlinks)
+    with pytest.raises(FileExistsError):
+        EmradFileConverter(path).convert_db_to_h5()
+    assert not (tmp_path / "sensor_measurement_1.h5").exists()
+    assert foreign.read_bytes() == b"foreign"
+    assert not list(tmp_path.glob(".emrad-*"))
+
+
+def test_rollback_keeps_files_replaced_by_someone_else(tmp_path, monkeypatch):
+    path = tmp_path / "sensor.db"
+    database(path, 2)
+    first = tmp_path / "sensor_measurement_1.h5"
+    foreign = tmp_path / "sensor_measurement_2.h5"
+    real_link = os.link
+
+    def link(src, dst, *args, **kwargs):
+        if Path(dst) == foreign:
+            first.unlink()
+            first.write_bytes(b"someone else")
+            foreign.write_bytes(b"foreign")
+        return real_link(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "link", link)
+    with pytest.raises(FileExistsError):
+        EmradFileConverter(path).convert_db_to_h5()
+    assert first.read_bytes() == b"someone else"
+    assert not list(tmp_path.glob(".emrad-*"))
+
+
+def test_overwrite_has_no_rollback(tmp_path, monkeypatch):
+    path = tmp_path / "sensor.db"
+    database(path, 2)
+    first = tmp_path / "sensor_measurement_1.h5"
+    second = tmp_path / "sensor_measurement_2.h5"
+    first.write_bytes(b"old1")
+    second.write_bytes(b"old2")
+    real_replace = os.replace
+
+    def replace(src, dst, *args, **kwargs):
+        if Path(dst) == second:
+            raise OSError("disk full")
+        return real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", replace)
+    with pytest.raises(OSError, match="disk full"):
+        EmradFileConverter(path).convert_db_to_h5(overwrite=True)
+    assert first.read_bytes() != b"old1"  # already replaced, stays replaced
+    assert second.read_bytes() == b"old2"
+    assert not list(tmp_path.glob(".emrad-*"))
