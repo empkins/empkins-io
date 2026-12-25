@@ -545,3 +545,21 @@ def compute_reference_pep(subset: Dataset) -> pd.DataFrame:
     ]
 
     return pep_reference.convert_dtypes(infer_objects=True)
+
+
+def _load_timelog_video(base_path: path_t, participant_id: str, condition: str) -> pd.DataFrame:
+    """Load the video timelog of a recording (not implemented yet).
+
+    Raises
+    ------
+    NotImplementedError
+        always; the loader needs to be implemented against real data.
+
+    """
+    expected = f"timelog/cleaned/{participant_id}_{condition}_cleaned_timelog_video.json"
+    raise NotImplementedError(
+        "Loading the video timelog is not implemented. The originally expected file was "
+        f"'{expected}' (relative to the recording folder of participant '{participant_id}', condition "
+        f"'{condition}'), but this path has not been verified against real data. Check the actual file layout "
+        "before implementing this loader."
+    )
