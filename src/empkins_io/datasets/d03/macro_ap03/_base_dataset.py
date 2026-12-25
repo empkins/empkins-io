@@ -443,17 +443,18 @@ class MacroBaseDataset(Dataset):
         Returns
         -------
         tuple of str
-            ``(start, end)`` time of the cut, as read from the timelog.
+            ``(start, end)`` time of the cut, as read from the timelog. Empty timelog cells are returned as ``NaN``
+            (float), unchanged from the timelog content.
 
         Raises
         ------
         ValueError
-            If the subset does not contain a single recording of a single participant (and phase, if ``use_phases``).
+            If the subset does not contain a single recording of a single participant. If ``use_phases`` is ``True``
+            and the subset contains more than one phase, the error is raised by :attr:`phase_timelog_body`.
 
         Examples
         --------
         Cutting the body video with openvida (not a dependency of empkins-io, install it separately):
-
 
         .. code-block:: python
 

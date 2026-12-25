@@ -70,3 +70,9 @@ def test_cut_times_multiple_participants_raises(base_path):
     ds = ds.get_subset(condition="tsst")
     with pytest.raises(ValueError, match="Body video cutting requires a single recording"):
         _ = ds.body_video_cut_times
+
+
+def test_cut_times_with_phases_without_phase_filter_raises(base_path):
+    ds = _dataset(base_path, use_phases=True).get_subset(participant="VP_001", condition="tsst")
+    with pytest.raises(ValueError, match="specific phase"):
+        _ = ds.body_video_cut_times
