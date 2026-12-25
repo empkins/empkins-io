@@ -11,8 +11,8 @@ from tpcp import Dataset
 
 __all__ = ["D07PilotStudyDataset"]
 
+from empkins_io.datasets.d07._helper import _load_mocap_data
 from empkins_io.datasets.d07.pilot_study._helper import _load_nilspod_session
-from empkins_io.datasets.d07.pilot_study.helper import _load_mocap_data
 from empkins_io.utils._types import path_t
 
 _cached_load_mocap_data = lru_cache(maxsize=4)(_load_mocap_data)
