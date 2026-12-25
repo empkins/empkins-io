@@ -12,6 +12,7 @@ from empkins_io.sensors.zebris._helper import (
 from empkins_io.utils._types import path_t, str_t
 from typing_extensions import Self
 
+
 class ZebrisDataset:
     """_sensor_dict = {
         "force curve": ["values"],  # force-curve.csv

@@ -22,8 +22,7 @@ class D07MainStudyDataset(Dataset):
     use_cache: bool
     exclude_missing: bool
 
-    SUBSETS_NO_MOCAP: ClassVar[str] = [
-    ]
+    SUBSETS_NO_MOCAP: ClassVar[str] = []
 
     data_to_exclude: Sequence[str]
 
@@ -38,7 +37,7 @@ class D07MainStudyDataset(Dataset):
     }
     PHASES: ClassVar[Sequence[str]] = PHASE_MAPPER.values()
 
-    CONDITION_ORDER_MAPPING = {
+    CONDITION_ORDER_MAPPING: ClassVar[dict[str, dict[int, str]]] = {
         "gert_first": {0: "Gert", 1: "Control"},
         "control_first": {0: "Control", 1: "Gert"},
     }
@@ -127,8 +126,8 @@ class D07MainStudyDataset(Dataset):
         else:
             data = pd.DataFrame()
             for file in mocap_files:
-                df = self._get_mocap_data(file)
-                data = pd.concat([data, df])
+                file_data = self._get_mocap_data(file)
+                data = pd.concat([data, file_data])
             data = data.sort_index()
 
         timelog = self.timelog
