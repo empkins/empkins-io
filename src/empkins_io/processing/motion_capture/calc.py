@@ -66,7 +66,7 @@ class CalcProcessor(_BaseMotionCaptureProcessor):
             np.unwrap(rot_data_euler, axis=0), columns=rot_data_euler.columns, index=rot_data_euler.index
         )
 
-        rot_data, rot_drift_data = self._filter_rotation_drift(rot_data, filter_params, to_euler=False)
+        rot_data, rot_drift_data = self._filter_rotation_drift(rot_data, filter_params, to_euler=False, seq="yxz")
 
         data.loc[:, rot_data.columns] = rot_data.loc[:, :]
         calc_data.data = data
