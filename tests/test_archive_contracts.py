@@ -2,6 +2,7 @@ import io
 import tarfile
 from unittest.mock import patch
 
+import pandas as pd
 import pytest
 
 from empkins_io.datasets.d03.macro_prestudy.helper import extract_opendbm_data
@@ -18,7 +19,7 @@ def test_archive_cannot_write_outside_destination(tmp_path):
         patch("empkins_io.datasets.d03.macro_prestudy.helper.build_opendbm_tarfile_path", return_value=archive),
         patch("empkins_io.datasets.d03.macro_prestudy.helper.build_opendbm_extracted_tar_path", return_value=target),
     ):
-        with pytest.raises(tarfile.FilterError):
+        with pytest.raises(tarfile.TarError):
             extract_opendbm_data(tmp_path, "001", "condition")
     assert not (tmp_path / "escaped.txt").exists()
 
@@ -69,17 +70,38 @@ def test_extraction_without_data_filter_blocks_path_traversal(tmp_path, archive_
     assert not (tmp_path / "escaped.txt").exists()
 
 
-def test_extraction_without_data_filter_blocks_escaping_symlink(tmp_path, archive_paths, monkeypatch):
+def test_extraction_without_data_filter_blocks_symlink_chain(tmp_path, archive_paths, monkeypatch):
+    monkeypatch.delattr(tarfile, "data_filter", raising=False)
+    archive, target = archive_paths
+    with tarfile.open(archive, "w:gz") as handle:
+        link = tarfile.TarInfo("s")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "."
+        handle.addfile(link)
+        link = tarfile.TarInfo("s/l")
+        link.type = tarfile.SYMTYPE
+        link.linkname = ".."
+        handle.addfile(link)
+        info = tarfile.TarInfo("s/l/escaped.txt")
+        info.size = 4
+        handle.addfile(info, io.BytesIO(b"data"))
+    with pytest.raises(tarfile.TarError):
+        extract_opendbm_data(tmp_path, "001", "condition")
+    assert not list(tmp_path.rglob("escaped.txt"))
+    assert not (target / "s").exists()
+
+
+@pytest.mark.parametrize("link_type", [tarfile.SYMTYPE, tarfile.LNKTYPE])
+def test_extraction_without_data_filter_rejects_links(tmp_path, archive_paths, monkeypatch, link_type):
     monkeypatch.delattr(tarfile, "data_filter", raising=False)
     archive, _ = archive_paths
     with tarfile.open(archive, "w:gz") as handle:
         info = tarfile.TarInfo("link")
-        info.type = tarfile.SYMTYPE
-        info.linkname = "../../outside"
+        info.type = link_type
+        info.linkname = "inside.txt"
         handle.addfile(info)
-    with pytest.raises(tarfile.TarError, match="outside"):
+    with pytest.raises(tarfile.TarError, match="regular file"):
         extract_opendbm_data(tmp_path, "001", "condition")
-    assert not (tmp_path / "destination" / "OpenDBM" / "link").exists()
 
 
 def test_extraction_without_data_filter_extracts_regular_members(tmp_path, archive_paths, monkeypatch):
@@ -122,3 +144,31 @@ def test_accepts_str_base_path(tmp_path, archive_paths):
     _write_archive(archive, {"OpenDBM/a.txt": b"a"})
     extract_opendbm_data(str(tmp_path), "001", "condition")
     assert (target / "a.txt").exists()
+
+
+def test_failed_overwrite_keeps_existing_extraction(tmp_path, archive_paths):
+    archive, target = archive_paths
+    _write_archive(archive, {"../escaped.txt": b"data"})
+    target.mkdir(parents=True)
+    (target / "old.txt").write_text("old")
+    with pytest.raises(tarfile.TarError):
+        extract_opendbm_data(tmp_path, "001", "condition", overwrite=True)
+    assert (target / "old.txt").read_text() == "old"
+    assert [p.name for p in target.parent.iterdir()] == ["OpenDBM"]  # no temporary folder left behind
+
+
+def test_dataset_method_passes_overwrite_through(tmp_path):
+    from empkins_io.datasets.d03.macro_prestudy import MacroPreStudyDataset
+
+    dataset = MacroPreStudyDataset.__new__(MacroPreStudyDataset)
+    dataset.base_path = tmp_path
+    index = pd.DataFrame({"subject": ["001"], "condition": ["cond"]})
+    with (
+        patch.object(MacroPreStudyDataset, "index", new=index),
+        patch("empkins_io.datasets.d03.macro_prestudy.dataset.extract_opendbm_data") as mocked,
+    ):
+        dataset.extract_opendbm_data("sfx", overwrite=True)
+        mocked.assert_called_once_with(tmp_path, "001", "cond", "sfx", overwrite=True)
+        mocked.reset_mock()
+        dataset.extract_opendbm_data()
+        mocked.assert_called_once_with(tmp_path, "001", "cond", None, overwrite=False)

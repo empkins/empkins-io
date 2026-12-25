@@ -465,10 +465,26 @@ class MacroPreStudyDataset(Dataset):
 
         raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
 
-    def extract_opendbm_data(self, suffix: str | None = None):
+    def extract_opendbm_data(self, suffix: str | None = None, *, overwrite: bool = False):
+        """Extract the OpenDBM archive of the current subject and condition.
+
+        Parameters
+        ----------
+        suffix : str, optional
+            suffix of the archive file name
+        overwrite : bool, optional
+            ``True`` to replace an existing extraction, ``False`` to raise a :class:`FileExistsError`.
+            Default: ``False``
+
+        Raises
+        ------
+        FileExistsError
+            if an extraction already exists and ``overwrite`` is ``False``
+
+        """
         subject_id = self.index["subject"][0]
         condition = self.index["condition"][0]
-        return extract_opendbm_data(self.base_path, subject_id, condition, suffix)
+        return extract_opendbm_data(self.base_path, subject_id, condition, suffix, overwrite=overwrite)
 
     def compress_opendbm_data(self, suffix: str | None = None):
         subject_id = self.index["subject"][0]

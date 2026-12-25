@@ -2,6 +2,7 @@ import json
 import math
 import shutil
 import tarfile
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -431,16 +432,13 @@ def _safe_extractall(tar: tarfile.TarFile, path: path_t) -> None:
 
     destination = Path(path).resolve()
     for member in tar.getmembers():
+        # OpenDBM archives only contain regular files and directories. Rejecting everything else (symlinks,
+        # hardlinks, devices, ...) also rules out link chains that would write outside the destination.
+        if not (member.isfile() or member.isdir()):
+            raise tarfile.TarError(f"Archive member {member.name!r} is not a regular file or directory")
         target = (destination / member.name).resolve()
         if not target.is_relative_to(destination):
             raise tarfile.TarError(f"Archive member {member.name!r} would be extracted outside {destination}")
-        if member.issym() or member.islnk():
-            link_base = target.parent if member.issym() else destination
-            link_target = (link_base / member.linkname).resolve()
-            if not link_target.is_relative_to(destination):
-                raise tarfile.TarError(f"Archive link {member.name!r} points outside {destination}")
-        if member.isdev():
-            raise tarfile.TarError(f"Archive member {member.name!r} is a device file")
     tar.extractall(path=path)  # noqa: S202
 
 
@@ -460,7 +458,9 @@ def extract_opendbm_data(
     suffix : str, optional
         suffix of the archive file name
     overwrite : bool, optional
-        ``True`` to replace an existing extraction, ``False`` to raise an error instead. Default: ``False``
+        ``True`` to replace an existing extraction, ``False`` to raise an error instead. The archive is first
+        extracted into a temporary folder next to the target and the existing extraction is only removed once
+        extraction succeeded, so a failing extraction leaves the old data untouched. Default: ``False``
 
     Raises
     ------
@@ -476,17 +476,28 @@ def extract_opendbm_data(
     data_path = build_opendbm_extracted_tar_path(
         base_path=base_path.joinpath("data_per_subject"), subject_id=subject_id, condition=condition
     )
-    if data_path.exists():
-        if not overwrite:
-            raise FileExistsError(
-                f"Extraction already exists: {data_path}. Pass overwrite=True to replace it (this deletes the folder)."
-            )
-        shutil.rmtree(data_path)
+    if data_path.exists() and not overwrite:
+        raise FileExistsError(
+            f"Extraction already exists: {data_path}. Pass overwrite=True to replace it (this deletes the folder)."
+        )
 
-    data_path = data_path.parent
-
-    with tarfile.open(tarfile_path, "r:gz") as tar:
-        _safe_extractall(tar, data_path)
+    parent = data_path.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    tmp_dir = Path(tempfile.mkdtemp(dir=parent, prefix=".opendbm_extract_"))
+    try:
+        with tarfile.open(tarfile_path, "r:gz") as tar:
+            _safe_extractall(tar, tmp_dir)
+        if data_path.exists():
+            shutil.rmtree(data_path)
+        for entry in tmp_dir.iterdir():
+            destination = parent / entry.name
+            if destination.is_dir() and not destination.is_symlink():
+                shutil.rmtree(destination)
+            elif destination.exists() or destination.is_symlink():
+                destination.unlink()
+            shutil.move(str(entry), str(destination))
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def write_file_to_opendbm_tar(
