@@ -103,6 +103,8 @@ def get_df_from_json_dir(dir_jsons: path_t) -> pd.DataFrame:
             print(f"Frame {i}...")
 
     # put into DataFrame
+    if not output_all_frames_list:
+        raise ValueError(f"No openpose json files found in directory {dir_jsons}!")
     output_all_frames = pd.concat(output_all_frames_list)
 
     # sort both indices

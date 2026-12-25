@@ -19,6 +19,7 @@ def load_data_folder(
     datastreams: DATASTREAMS | Sequence[DATASTREAMS] | None = None,
     timezone: datetime.tzinfo | str | None = None,
 ):
+    folder_path = Path(folder_path)
     _assert_is_dir(folder_path)
 
     # look for all PSG .edf files in the folder
@@ -31,7 +32,7 @@ def load_data_folder(
             f"This function only supports one recording per folder!"
         )
 
-    result_dict, fs = load_data(path_t.joinpath(dataset_list[0]), datastreams, timezone)
+    result_dict, fs = load_data(Path(dataset_list[0]), datastreams, timezone)
 
     return result_dict, fs
 
