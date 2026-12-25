@@ -93,6 +93,19 @@ def chisqr_align(
     return result.x[0]
 
 
+def _check_upsample_rate(upsample_rate: float) -> int:
+    """Validate ``upsample_rate`` (integral real number >= 1, no bool) and convert it to ``int``."""
+    if (
+        isinstance(upsample_rate, bool | np.bool_)
+        or not isinstance(upsample_rate, int | float | np.integer | np.floating)
+        or not np.isfinite(upsample_rate)
+        or upsample_rate < 1
+        or upsample_rate != int(upsample_rate)
+    ):
+        raise ValueError(f"upsample_rate must be a whole number >= 1, got {upsample_rate!r}")
+    return int(upsample_rate)
+
+
 def phase_align(
     reference: arr_t,
     target: arr_t,
@@ -133,12 +146,11 @@ def phase_align(
     Raises
     ------
     ValueError
-        If ``upsample_rate`` is not a positive integer, or if the signals are not one-dimensional, shorter than two
+        If ``upsample_rate`` is not a whole number >= 1, or if the signals are not one-dimensional, shorter than two
         samples, non-finite, or constant
 
     """
-    if not isinstance(upsample_rate, int) or isinstance(upsample_rate, bool) or upsample_rate < 1:
-        raise ValueError("upsample_rate must be a positive integer")
+    upsample_rate = _check_upsample_rate(upsample_rate)
     # convert to int to avoid indexing issues
     selection = slice(int(roi[0]), int(roi[1])) if roi is not None else slice(None)
     ref = np.asarray(reference).squeeze()[selection]
@@ -167,7 +179,7 @@ def upsample(
     ``(len(data) - 1) * upsample_rate + 1`` samples. The original samples are retained and no extrapolation is done.
 
     .. note::
-        ``data`` needs a uniformly spaced, strictly increasing index, either a :class:`~pandas.DatetimeIndex`,
+        ``data`` needs a finite, strictly increasing index (slight jitter in the timestamps is fine), either a :class:`~pandas.DatetimeIndex`,
         a :class:`~pandas.TimedeltaIndex`, or a numeric :class:`~pandas.Index` with time information in seconds.
 
     .. warning::
@@ -197,20 +209,19 @@ def upsample(
     ------
     ValueError
         If ``data`` is not a :class:`~pandas.DataFrame` or :class:`~pandas.Series`, if ``upsample_rate`` is not a
-        positive integer, or if the index is not uniformly spaced and strictly increasing
+        whole number >= 1, or if the index is not finite and strictly increasing
 
     """
     _assert_is_dtype(data, (pd.DataFrame, pd.Series))
-    if not isinstance(upsample_rate, int) or isinstance(upsample_rate, bool) or upsample_rate < 1:
-        raise ValueError("upsample_rate must be a positive integer")
+    upsample_rate = _check_upsample_rate(upsample_rate)
     if len(data) < 2 or not data.index.is_monotonic_increasing or not data.index.is_unique:
         raise ValueError("Upsampling requires at least two samples and a strictly increasing index")
     if isinstance(data.index, (pd.DatetimeIndex, pd.TimedeltaIndex)):
         x = np.asarray((data.index - data.index[0]).total_seconds())
     else:
         x = data.index.to_numpy(dtype=float) - float(data.index[0])
-    if not np.isfinite(x).all() or not np.allclose(np.diff(x), np.diff(x)[0]):
-        raise ValueError("Upsampling requires a uniformly spaced finite index")
+    if not np.isfinite(x).all():
+        raise ValueError("Upsampling requires a finite index")
     x_new = np.linspace(x[0], x[-1], (len(data) - 1) * upsample_rate + 1)
     result = interp1d(x, data.to_numpy(), kind=interpol_type, axis=0, bounds_error=True)(x_new)
     if isinstance(data.index, (pd.DatetimeIndex, pd.TimedeltaIndex)):

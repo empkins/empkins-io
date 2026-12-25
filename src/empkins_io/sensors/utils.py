@@ -1,6 +1,5 @@
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_is_dtype
-from biopsykit.utils.time import get_time_from_date, timedelta_to_time
 
 __all__ = ["cut_data_to_overlap"]
 
@@ -18,7 +17,8 @@ def cut_data_to_overlap(
       The overlap is ``[max(first timestamps), min(last timestamps)]``. Recordings on different days do not
       overlap, and recordings that span midnight are handled correctly.
     * ``ignore_date=True``: only the *time of day* is compared and the date is ignored (this was the behavior of
-      earlier versions). This is meant for devices with a wrong date setting. Recordings that span midnight are not
+      earlier versions). If both indices are timezone-aware, ``target`` is converted to the timezone of ``reference``
+      before the comparison. This is meant for devices with a wrong date setting. Recordings that span midnight are not
       supported in this mode.
 
     .. note::
@@ -56,10 +56,11 @@ def cut_data_to_overlap(
         return reference.iloc[:0].copy(), target.iloc[:0].copy()
 
     if ignore_date:
-        reference_time = timedelta_to_time(get_time_from_date(reference.index.to_series()))
-        target_time = timedelta_to_time(get_time_from_date(target.index.to_series()))
-        start_idx = max(target_time.iloc[0], reference_time.iloc[0])
-        end_idx = min(target_time.iloc[-1], reference_time.iloc[-1])
+        if reference.index.tz is not None:
+            target = target.tz_convert(reference.index.tz)
+        # wall-clock time of day in the timezone of the respective index
+        start_idx = max(target.index[0].time(), reference.index[0].time())
+        end_idx = min(target.index[-1].time(), reference.index[-1].time())
         if start_idx > end_idx:
             return reference.iloc[:0].copy(), target.iloc[:0].copy()
         return reference.between_time(start_idx, end_idx).copy(), target.between_time(start_idx, end_idx).copy()

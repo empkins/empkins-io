@@ -103,3 +103,55 @@ def test_phase_align_accepts_float_roi():
     reference[[15, 22, 37]] = [1.0, 3.0, 2.0]
     target = np.roll(reference, 3)
     assert phase_align(reference, target, roi=(0.0, 64.0), upsample_rate=1) == -3
+
+
+@pytest.mark.parametrize("rate", [100.0, np.int64(10)])
+def test_upsample_rate_accepts_integral_reals(rate):
+    ref = np.sin(np.arange(64) / 5)
+    assert phase_align(ref, np.roll(ref, 2), upsample_rate=rate) == pytest.approx(-2, abs=0.2)
+    out = upsample(pd.Series([0.0, 1.0, 2.0], name="s"), rate, "linear")
+    assert len(out) == 2 * int(rate) + 1
+
+
+@pytest.mark.parametrize("rate", [2.5, 0, True, np.nan])
+def test_upsample_rate_rejects_invalid(rate):
+    ref = np.sin(np.arange(64) / 5)
+    with pytest.raises(ValueError, match="upsample_rate"):
+        phase_align(ref, ref, upsample_rate=rate)
+    with pytest.raises(ValueError, match="upsample_rate"):
+        upsample(pd.Series([0.0, 1.0, 2.0], name="s"), rate)
+
+
+def test_upsample_accepts_jittered_timestamps():
+    t = np.arange(100) * 0.01 + np.random.default_rng(0).uniform(-2e-6, 2e-6, 100)
+    t[0] = 0.0
+    data = pd.DataFrame({"x": np.arange(100.0)}, index=pd.Index(t, name="t"))
+    out = upsample(data, 2, "linear")
+    assert len(out) == 199
+    assert out.index[0] == 0.0 and out.index[-1] == pytest.approx(t[-1])
+    index = pd.DatetimeIndex(pd.Timestamp("2026-01-01", tz="UTC") + pd.to_timedelta(t, unit="s"))
+    assert len(upsample(data.set_axis(index), 2, "linear")) == 199
+
+
+def test_phase_align_subsample_accuracy_and_roundtrip():
+    t = np.arange(200)
+
+    def sig(x):
+        # smooth, localized signal (decays towards the edges, avoids the edge bias of non-circular correlation)
+        return np.exp(-(((x - 100) / 25) ** 2)) * np.sin(x / 4) + 0.7 * np.exp(-(((x - 120) / 10) ** 2))
+
+    reference = sig(t.astype(float))
+    target = sig(t - 6.5)  # delayed by 6.5 samples
+    assert phase_align(reference, target, upsample_rate=10) == pytest.approx(-6.5, abs=0.05)
+    _, aligned, offset = signal_align(reference, pd.Series(target), upsample_rate=10)
+    assert offset == pytest.approx(-6.5, abs=0.05)
+    np.testing.assert_allclose(aligned.to_numpy()[20:-20], reference[20:-20], atol=0.05)
+
+
+def test_overlap_ignore_date_converts_timezone():
+    first = pd.DataFrame({"x": [1, 2, 3]}, index=pd.date_range("2026-01-01 10:00", periods=3, freq="s", tz="UTC"))
+    second = pd.DataFrame(
+        {"x": [1, 2, 3]}, index=pd.date_range("2030-01-01 11:00:01", periods=3, freq="s", tz="Europe/Berlin")
+    )
+    a, b = cut_data_to_overlap(first, second, ignore_date=True)
+    assert len(a) == len(b) == 2
