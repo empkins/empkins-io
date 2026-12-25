@@ -436,9 +436,12 @@ class MacroBaseDataset(Dataset):
 
     @property
     def cut_body_video(self) -> "VideoData":
-        # openvida is an optional dependency that is not available on PyPI, so import it lazily
-        from openvida.data import VideoData
-        from openvida.media import VideoClipCutter
+        # openvida is not a dependency of empkins-io and must be installed separately, so import it lazily
+        try:
+            from openvida.data import VideoData
+            from openvida.media import VideoClipCutter
+        except ImportError as exc:
+            raise ImportError("`cut_body_video` requires openvida, which must be installed separately.") from exc
 
         if not self.is_single(["participant", "condition"]):
             raise ValueError("Body video cutting requires a single recording of a single participant in the subset.")
