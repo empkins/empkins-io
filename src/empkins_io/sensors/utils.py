@@ -16,10 +16,12 @@ def cut_data_to_overlap(
     * ``ignore_date=False`` (default): the *absolute* timestamps (date and time of day) of both indices are compared.
       The overlap is ``[max(first timestamps), min(last timestamps)]``. Recordings on different days do not
       overlap, and recordings that span midnight are handled correctly.
-    * ``ignore_date=True``: only the *time of day* is compared and the date is ignored (this was the behavior of
-      earlier versions). If both indices are timezone-aware, ``target`` is converted to the timezone of ``reference``
-      before the comparison. This is meant for devices with a wrong date setting. Recordings that span midnight are not
-      supported in this mode.
+    * ``ignore_date=True``: only the *time of day* is compared and the date is ignored. This is meant for devices
+      with a wrong date setting. The wall-clock time of day is compared in the timezone of ``reference``; if both
+      indices are timezone-aware, ``target`` is converted to that timezone first (both frames need a timezone or none).
+      Recordings that span midnight are not supported in this mode. Earlier versions converted tz-aware indices to
+      Europe/Berlin first, which gave empty or wrong results for non-Berlin timezones and raised on DST transitions
+      for naive indices. For Europe/Berlin/CET data the result is unchanged.
 
     .. note::
         Both dataframes are expected to have a :class:`~pandas.DatetimeIndex` with absolute time information.

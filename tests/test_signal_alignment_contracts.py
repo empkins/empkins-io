@@ -113,13 +113,18 @@ def test_upsample_rate_accepts_integral_reals(rate):
     assert len(out) == 2 * int(rate) + 1
 
 
-@pytest.mark.parametrize("rate", [2.5, 0, True, np.nan])
+@pytest.mark.parametrize("rate", [2.5, 0, True, np.nan, 10**400, float("inf")])
 def test_upsample_rate_rejects_invalid(rate):
     ref = np.sin(np.arange(64) / 5)
     with pytest.raises(ValueError, match="upsample_rate"):
         phase_align(ref, ref, upsample_rate=rate)
     with pytest.raises(ValueError, match="upsample_rate"):
         upsample(pd.Series([0.0, 1.0, 2.0], name="s"), rate)
+
+
+def test_upsample_rate_huge_int_raises_value_error():
+    with pytest.raises(ValueError):
+        upsample(pd.Series([0.0, 1.0, 2.0], name="s"), 10**20)
 
 
 def test_upsample_accepts_jittered_timestamps():
@@ -155,3 +160,13 @@ def test_overlap_ignore_date_converts_timezone():
     )
     a, b = cut_data_to_overlap(first, second, ignore_date=True)
     assert len(a) == len(b) == 2
+
+
+def test_overlap_ignore_date_utc_both():
+    first = pd.DataFrame({"x": range(100)}, index=pd.date_range("2026-01-01 10:00:00", periods=100, freq="s", tz="UTC"))
+    second = pd.DataFrame(
+        {"x": range(100)}, index=pd.date_range("2030-06-01 10:00:00", periods=100, freq="s", tz="UTC")
+    ).iloc[:20]
+    first = first.iloc[:20]
+    a, b = cut_data_to_overlap(first, second, ignore_date=True)
+    assert len(a) == len(b) == 20

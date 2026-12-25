@@ -5,6 +5,8 @@ This is useful for aligning a target signal to a reference signal.
 
 from collections.abc import Callable
 
+import math
+
 import numpy as np
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_is_dtype
@@ -93,15 +95,19 @@ def chisqr_align(
     return result.x[0]
 
 
-def _check_upsample_rate(upsample_rate: float) -> int:
+def _check_upsample_rate(upsample_rate: int | float) -> int:
     """Validate ``upsample_rate`` (integral real number >= 1, no bool) and convert it to ``int``."""
-    if (
-        isinstance(upsample_rate, bool | np.bool_)
-        or not isinstance(upsample_rate, int | float | np.integer | np.floating)
-        or not np.isfinite(upsample_rate)
-        or upsample_rate < 1
-        or upsample_rate != int(upsample_rate)
-    ):
+    try:
+        valid = (
+            not isinstance(upsample_rate, bool | np.bool_)
+            and isinstance(upsample_rate, int | float | np.integer | np.floating)
+            and math.isfinite(float(upsample_rate))
+            and upsample_rate >= 1
+            and upsample_rate == int(upsample_rate)
+        )
+    except OverflowError:
+        valid = False
+    if not valid:
         raise ValueError(f"upsample_rate must be a whole number >= 1, got {upsample_rate!r}")
     return int(upsample_rate)
 
@@ -179,8 +185,8 @@ def upsample(
     ``(len(data) - 1) * upsample_rate + 1`` samples. The original samples are retained and no extrapolation is done.
 
     .. note::
-        ``data`` needs a finite, strictly increasing index (slight jitter in the timestamps is fine), either a :class:`~pandas.DatetimeIndex`,
-        a :class:`~pandas.TimedeltaIndex`, or a numeric :class:`~pandas.Index` with time information in seconds.
+        ``data`` needs a finite, strictly increasing index (slight jitter in the timestamps is fine),
+        either a :class:`~pandas.DatetimeIndex`, a :class:`~pandas.TimedeltaIndex`, or a numeric :class:`~pandas.Index` with time information in seconds.
 
     .. warning::
         ``upsample_rate`` is now interpreted **per input sample**. Earlier versions interpreted it per *index unit*
