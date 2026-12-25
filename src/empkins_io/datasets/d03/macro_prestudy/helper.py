@@ -380,7 +380,7 @@ def identify_test_subject(diarization) -> str:
 def fix_stop_time(diarization) -> float:
     test_subject = identify_test_subject(diarization)
     last_element = diarization[diarization.speaker == test_subject].tail(1)
-    return np.float(last_element["stop"])
+    return float(last_element["stop"].iloc[0])
 
 
 def apply_diarization_aco(df, diarization, sampling_rate_audio):
@@ -419,7 +419,56 @@ def _binarize_diarization(max_time, diarization, fs):
     return bin_dia
 
 
-def extract_opendbm_data(base_path: path_t, subject_id: str, condition: str, suffix: str | None = None):
+def _safe_extractall(tar: tarfile.TarFile, path: path_t) -> None:
+    """Extract a tar archive without allowing members to escape ``path``.
+
+    Uses the ``data`` extraction filter where available (Python >= 3.10.12 / 3.11.4) and falls back to a manual
+    path-traversal check on older interpreters.
+    """
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(path=path, filter="data")  # noqa: S202
+        return
+
+    destination = Path(path).resolve()
+    for member in tar.getmembers():
+        target = (destination / member.name).resolve()
+        if not target.is_relative_to(destination):
+            raise tarfile.TarError(f"Archive member {member.name!r} would be extracted outside {destination}")
+        if member.issym() or member.islnk():
+            link_base = target.parent if member.issym() else destination
+            link_target = (link_base / member.linkname).resolve()
+            if not link_target.is_relative_to(destination):
+                raise tarfile.TarError(f"Archive link {member.name!r} points outside {destination}")
+        if member.isdev():
+            raise tarfile.TarError(f"Archive member {member.name!r} is a device file")
+    tar.extractall(path=path)  # noqa: S202
+
+
+def extract_opendbm_data(
+    base_path: path_t, subject_id: str, condition: str, suffix: str | None = None, *, overwrite: bool = False
+):
+    """Extract the OpenDBM tar archive of a subject and condition.
+
+    Parameters
+    ----------
+    base_path : :class:`~pathlib.Path` or str
+        base path of the dataset
+    subject_id : str
+        subject ID
+    condition : str
+        condition
+    suffix : str, optional
+        suffix of the archive file name
+    overwrite : bool, optional
+        ``True`` to replace an existing extraction, ``False`` to raise an error instead. Default: ``False``
+
+    Raises
+    ------
+    FileExistsError
+        if an extraction already exists and ``overwrite`` is ``False``
+
+    """
+    base_path = Path(base_path)
     tarfile_path = build_opendbm_tarfile_path(
         base_path=base_path.joinpath("data_per_subject"), subject_id=subject_id, condition=condition, suffix=suffix
     )
@@ -428,12 +477,16 @@ def extract_opendbm_data(base_path: path_t, subject_id: str, condition: str, suf
         base_path=base_path.joinpath("data_per_subject"), subject_id=subject_id, condition=condition
     )
     if data_path.exists():
+        if not overwrite:
+            raise FileExistsError(
+                f"Extraction already exists: {data_path}. Pass overwrite=True to replace it (this deletes the folder)."
+            )
         shutil.rmtree(data_path)
 
     data_path = data_path.parent
 
     with tarfile.open(tarfile_path, "r:gz") as tar:
-        tar.extractall(path=data_path)
+        _safe_extractall(tar, data_path)
 
 
 def write_file_to_opendbm_tar(
