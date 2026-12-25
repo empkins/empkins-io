@@ -56,9 +56,9 @@ lint_strict = "ruff check src tests"
 format_check = "ruff format src tests --check"
 ci_check = ["lint", "format_check"]
 test = "pytest --cov=empkins_io --cov-report=xml"
-deps_remote = {script = "_tasks:task_deps_remote"}
-deps_local = {script = "_tasks:task_deps_local"}
-deps_status = {script = "_tasks:task_deps_status"}
+deps_remote = { script = "_tasks:task_deps_remote()", help = "Sync the environment to the locked remote dependencies (keeps all extras)." }
+deps_local = { script = "_tasks:task_deps_local()", help = "Sync to the lock, then overlay the checkouts in UV_LOCAL_EDITABLES as editable installs." }
+deps_status = { script = "_tasks:task_deps_status()", help = "Show where biopsykit, empkins-io, empkins-macro, openvida and other editables come from." }
 update_version = {script = "_tasks:task_update_version"}
 register_ipykernel = "python -m ipykernel install --user --name empkins-io --display-name empkins-io"
 remove_ipykernel = "jupyter kernelspec uninstall empkins-io"

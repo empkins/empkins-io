@@ -26,19 +26,29 @@ To add a dependency, use `uv add <package>`; after metadata changes run `uv lock
 
 ## Local development against sibling repositories
 
-`pyproject.toml` and `uv.lock` only contain remote sources (PyPI / git). To develop against local checkouts of
-sibling repositories (e.g. BioPsyKit), overlay them as editable installs, configured from outside the repo:
+`pyproject.toml` and `uv.lock` only reference remote sources (PyPI / git). To work against local checkouts of sibling
+repositories (for example BioPsyKit), overlay them as editable installs, configured through environment variables
+(for example with [direnv](https://direnv.net)):
 
-1. Install [direnv](https://direnv.net) and copy `.envrc.example` to `.envrc` (git-ignored). Adapt the paths in
-   `UV_LOCAL_EDITABLES` (separated by `:`), then run `direnv allow`. `UV_NO_SYNC=1` keeps `uv run` from resetting the
-   overlay.
-2. `uv run poe deps_local` syncs the lock and installs every listed checkout that is already a dependency of this
-   repo as editable (`--no-deps`; foreign packages are never installed).
-3. `uv run poe deps_status` shows version, source (local editable / git / PyPI), branch and dirty state of the
-   relevant packages. `uv run poe deps_remote` restores the locked remote versions.
+```bash
+cp .envrc.example .envrc   # adapt UV_LOCAL_EDITABLES, then: direnv allow
+```
 
-A plain `uv sync` (without `UV_NO_SYNC`) also restores the remote versions. The sync arguments can be changed with
-`UV_DEPS_SYNC_ARGS`.
+- `UV_NO_SYNC=1` keeps `uv run` from resetting the environment to the lock.
+- `UV_LOCAL_EDITABLES` lists checkout paths (separated by `:`; relative paths are relative to the project root). Only
+  packages that are already installed are replaced.
+- `deps_local` and `deps_remote` refuse to run in a git worktree (`uv sync` could modify the main checkout's
+  environment) unless `UV_DEPS_ALLOW_WORKTREE=1` is set.
+
+Tasks (run with `uv run poe <task>`):
+
+- `deps_local`: sync to the lock, then install the checkouts from `UV_LOCAL_EDITABLES` as editables, and show the status.
+- `deps_remote`: sync to the lock with all extras and show the status (back to PyPI / git versions).
+- `deps_status`: show version, source, git branch/dirty state and requirement check of the relevant packages.
+
+A plain `uv sync` also restores the remote versions but drops the extras of this project (`opencv`, `psg`); use
+`poe deps_remote` instead (or `uv sync --locked --all-extras --group dev`). The sync arguments can be overridden with
+`UV_DEPS_SYNC_ARGS`, which must still include the group that provides poe and `packaging` (e.g. `--group dev`).
 
 ## Optional backends
 
