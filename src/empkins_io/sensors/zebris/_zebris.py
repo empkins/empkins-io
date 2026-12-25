@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -12,9 +11,6 @@ from empkins_io.sensors.zebris._helper import (
 )
 from empkins_io.utils._types import path_t, str_t
 from typing_extensions import Self
-
-logging.basicConfig(level=logging.INFO, format="%(message)s")
-
 
 class ZebrisDataset:
     """_sensor_dict = {
