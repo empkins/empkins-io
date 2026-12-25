@@ -31,6 +31,8 @@ class CalcProcessor(_BaseMotionCaptureProcessor):
             ``CalcData`` instance with data corrected for positional displacement drift
 
         """
+        if filter_params is None:
+            filter_params = {}
         calc_data = deepcopy(self.data_dict[key])
         data = calc_data.data
 
