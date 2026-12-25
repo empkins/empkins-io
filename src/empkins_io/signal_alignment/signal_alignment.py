@@ -3,9 +3,8 @@
 This is useful for aligning a target signal to a reference signal.
 """
 
-from collections.abc import Callable
-
 import math
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -186,7 +185,8 @@ def upsample(
 
     .. note::
         ``data`` needs a finite, strictly increasing index (slight jitter in the timestamps is fine),
-        either a :class:`~pandas.DatetimeIndex`, a :class:`~pandas.TimedeltaIndex`, or a numeric :class:`~pandas.Index` with time information in seconds.
+        either a :class:`~pandas.DatetimeIndex`, a :class:`~pandas.TimedeltaIndex`,
+        or a numeric :class:`~pandas.Index` with time information in seconds.
 
     .. warning::
         ``upsample_rate`` is now interpreted **per input sample**. Earlier versions interpreted it per *index unit*
