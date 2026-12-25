@@ -13,7 +13,7 @@ from empkins_io.utils._types import arr_t
 from scipy.interpolate import interp1d
 from scipy.ndimage import shift
 from scipy.optimize import minimize
-from statsmodels.tsa.stattools import ccovf
+from scipy.signal import correlate, correlation_lags
 
 __all__ = ["chisqr_align", "phase_align", "upsample", "signal_align"]
 
@@ -99,14 +99,16 @@ def phase_align(
     roi: tuple[int, int] | None = None,
     upsample_rate: int | None = 100,
     **kwargs,  # noqa: ARG001
-):
+) -> float:
     """Align a target signal to a reference signal using cross-correlation.
 
-    Cross-correlation is computed on the signals within a region of interest at a precision of 1./res.
+    Cross-correlation is computed on the signals within a region of interest at a precision of
+    ``1 / upsample_rate`` samples.
 
     .. note::
-        If data is cross-correlated at native resolution (i.e. ``upsample_rate`` = 1) this function can only
-        achieve integer precision.
+        The returned offset is given in **samples** of the input signals (not in seconds or index units). Divide it by
+        the sampling rate to get seconds. If data is cross-correlated at native resolution (i.e.
+        ``upsample_rate`` = 1) this function can only achieve integer precision.
 
     Parameters
     ----------
@@ -115,41 +117,42 @@ def phase_align(
     target : array-like
         target signal to be shifted to reference
     roi : tuple of int, optional
-        region of interest to compute chi-squared or ``None`` to use the whole signal as region of interest.
+        region of interest (start, end sample) used to compute the cross-correlation or ``None`` to use the whole
+        signal. Float values are converted to ``int``.
         Default: ``None``
     upsample_rate : int, optional
-        factor to increase resolution of data via linear interpolation
+        factor to increase resolution of data via linear interpolation (per input sample).
+        Default: 100
 
     Returns
     -------
     float
-        shift (offset) between target and reference signal
+        shift (offset) in samples that has to be applied to ``target`` to match ``reference``. A positive value means
+        that ``target`` has to be shifted towards later samples.
+
+    Raises
+    ------
+    ValueError
+        If ``upsample_rate`` is not a positive integer, or if the signals are not one-dimensional, shorter than two
+        samples, non-finite, or constant
 
     """
-    if roi is None:
-        roi = [0, len(reference)]
+    if not isinstance(upsample_rate, int) or isinstance(upsample_rate, bool) or upsample_rate < 1:
+        raise ValueError("upsample_rate must be a positive integer")
     # convert to int to avoid indexing issues
-    roi = slice(int(roi[0]), int(roi[1]), 1)
-
-    # interpolate data onto a higher resolution grid
-    r1 = upsample(reference[roi], upsample_rate=upsample_rate, interpol_type="linear")
-    r2 = upsample(target[roi], upsample_rate=upsample_rate, interpol_type="linear")
-
-    # subtract mean
-    r1 -= r1.mean()
-    r2 -= r2.mean()
-
-    # compute cross covariance
-    cc = ccovf(r1, r2, demean=False, adjusted=False)
-
-    # determine if shift if positive/negative
-    if np.argmax(cc) == 0:
-        cc = ccovf(r2, r1, demean=False, adjusted=False)
-        mod = -1
-    else:
-        mod = 1
-
-    return np.argmax(cc) * mod * (1.0 / upsample_rate)
+    selection = slice(int(roi[0]), int(roi[1])) if roi is not None else slice(None)
+    ref = np.asarray(reference).squeeze()[selection]
+    tar = np.asarray(target).squeeze()[selection]
+    if ref.ndim != 1 or tar.ndim != 1 or min(len(ref), len(tar)) < 2:
+        raise ValueError("Alignment requires one-dimensional signals with at least two samples")
+    if not np.isfinite(ref).all() or not np.isfinite(tar).all() or np.ptp(ref) == 0 or np.ptp(tar) == 0:
+        raise ValueError("Alignment requires finite, nonconstant signals")
+    factor = upsample_rate
+    # interpolate data onto a higher resolution grid (in units of samples)
+    r1 = np.interp(np.arange((len(ref) - 1) * factor + 1) / factor, np.arange(len(ref)), ref)
+    r2 = np.interp(np.arange((len(tar) - 1) * factor + 1) / factor, np.arange(len(tar)), tar)
+    corr = correlate(r1 - r1.mean(), r2 - r2.mean())
+    return float(correlation_lags(len(r1), len(r2))[np.argmax(corr)] / factor)
 
 
 def upsample(
@@ -159,16 +162,27 @@ def upsample(
 ) -> pd.DataFrame:
     """Upsample input data.
 
+    The new grid starts at the first index value of ``data`` and ends at its last index value. Between every pair of
+    consecutive input samples ``upsample_rate - 1`` new samples are inserted, so the output has
+    ``(len(data) - 1) * upsample_rate + 1`` samples. The original samples are retained and no extrapolation is done.
+
     .. note::
-        For resampling the index of ``data`` either be has to be a :class:`~pandas.DatetimeIndex`
-        or a :class:`~pandas.Index` with time information in seconds.
+        ``data`` needs a uniformly spaced, strictly increasing index, either a :class:`~pandas.DatetimeIndex`,
+        a :class:`~pandas.TimedeltaIndex`, or a numeric :class:`~pandas.Index` with time information in seconds.
+
+    .. warning::
+        ``upsample_rate`` is now interpreted **per input sample**. Earlier versions interpreted it per *index unit*
+        (i.e., per second) and always started the grid at 1 instead of the first index value, with extrapolation.
+        For an index with 1 Hz sampling rate both interpretations give the same resolution. For any other
+        sampling rate the resolution of the result changes (e.g., for a 10 Hz index, ``upsample_rate=10`` formerly
+        returned 1 sample per input interval and now returns 10).
 
     Parameters
     ----------
     data : :class:`~pandas.DataFrame` or :class:`~pandas.Series`
         data to resample
     upsample_rate : int, optional
-        factor to increase resolution of data via interpolation.
+        factor to increase resolution of data via interpolation (per input sample interval).
         Default: 10
     interpol_type : str, optional
         interpolation type passed to :func:`~scipy.interpolate.interp1d`.
@@ -177,31 +191,35 @@ def upsample(
     Returns
     -------
     :class:`~pandas.DataFrame`
-        dataframe with upsampled data
-
+        dataframe with upsampled data, indexed like the input (same index type, start, and name)
 
     Raises
     ------
     ValueError
-        If ``data`` is not a :class:`~pandas.DataFrame` or :class:`~pandas.Series`
+        If ``data`` is not a :class:`~pandas.DataFrame` or :class:`~pandas.Series`, if ``upsample_rate`` is not a
+        positive integer, or if the index is not uniformly spaced and strictly increasing
 
     """
     _assert_is_dtype(data, (pd.DataFrame, pd.Series))
-
-    column_name = data.columns if isinstance(data, pd.DataFrame) else [data.name]
-
-    if isinstance(data.index, pd.DatetimeIndex):
-        x_old = np.array((data.index - data.index[0]).total_seconds())
+    if not isinstance(upsample_rate, int) or isinstance(upsample_rate, bool) or upsample_rate < 1:
+        raise ValueError("upsample_rate must be a positive integer")
+    if len(data) < 2 or not data.index.is_monotonic_increasing or not data.index.is_unique:
+        raise ValueError("Upsampling requires at least two samples and a strictly increasing index")
+    if isinstance(data.index, (pd.DatetimeIndex, pd.TimedeltaIndex)):
+        x = np.asarray((data.index - data.index[0]).total_seconds())
     else:
-        x_old = np.array(data.index - data.index[0])
-
-    step = 1 / upsample_rate
-    x_new = np.arange(1, np.ceil(x_old[-1]) + step, step=step)
-
-    data = sanitize_input_1d(data)
-
-    interpol_f = interp1d(x=x_old, y=data, kind=interpol_type, fill_value="extrapolate")
-    return pd.DataFrame(interpol_f(x_new), index=pd.Index(x_new, name="time"), columns=column_name)
+        x = data.index.to_numpy(dtype=float) - float(data.index[0])
+    if not np.isfinite(x).all() or not np.allclose(np.diff(x), np.diff(x)[0]):
+        raise ValueError("Upsampling requires a uniformly spaced finite index")
+    x_new = np.linspace(x[0], x[-1], (len(data) - 1) * upsample_rate + 1)
+    result = interp1d(x, data.to_numpy(), kind=interpol_type, axis=0, bounds_error=True)(x_new)
+    if isinstance(data.index, (pd.DatetimeIndex, pd.TimedeltaIndex)):
+        index = data.index[0] + pd.to_timedelta(x_new, unit="s")
+    else:
+        index = pd.Index(x_new + float(data.index[0]))
+    index.name = data.index.name
+    columns = data.columns if isinstance(data, pd.DataFrame) else [data.name]
+    return pd.DataFrame(result, index=index, columns=columns)
 
 
 def signal_align(
@@ -228,17 +246,22 @@ def signal_align(
     reference : array-like
         reference signal
     target_shift : array-like
-        shifted target signal
+        shifted target signal (a :class:`~pandas.Series` for Series input, a :class:`~pandas.DataFrame` for
+        DataFrame input; DataFrames are shifted along the time axis only)
     float
-        shift (offset) between target and reference signal
+        shift (offset) between target and reference signal in the unit returned by ``align_func`` (samples for
+        :func:`~empkins_io.signal_alignment.phase_align`)
 
     """
     if align_func is None:
         align_func = phase_align
     shift_idx = align_func(reference, target, **kwargs)
 
-    target_shift = shift(target, shift=shift_idx, mode="nearest")
+    # shift only along the time axis (axis 0), never across columns
+    target_shift = shift(target, shift=(shift_idx, 0) if np.asarray(target).ndim == 2 else shift_idx, mode="nearest")
     if isinstance(target, pd.DataFrame):
         target_shift = pd.DataFrame(target_shift, columns=target.columns, index=target.index)
+    elif isinstance(target, pd.Series):
+        target_shift = pd.Series(target_shift, index=target.index, name=target.name)
 
     return reference, target_shift, shift_idx
