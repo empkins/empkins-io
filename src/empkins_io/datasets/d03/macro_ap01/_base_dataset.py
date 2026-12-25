@@ -98,10 +98,14 @@ class MacroBaseDataset(Dataset):
         self.exclude_without_prep = exclude_without_prep
         self.exclude_without_gait_tests = exclude_without_gait_tests
 
-        self.data_to_exclude = self._find_data_to_exclude(exclude_complete_subjects_if_error)
         self.use_cache = use_cache
 
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+
+    @property
+    def data_to_exclude(self) -> Sequence[str]:
+        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``."""
+        return self._find_data_to_exclude(self.exclude_complete_subjects_if_error)
 
     def create_index(self):
         if self.base_path.joinpath("data_per_subject").exists():
