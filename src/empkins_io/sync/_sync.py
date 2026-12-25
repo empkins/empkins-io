@@ -283,7 +283,7 @@ class SyncedDataset:
 
         return df_resample
 
-    def align_and_cut_m_sequence(
+    def align_and_cut_m_sequence(  # noqa: C901, PLR0912
         self,
         primary: str,
         cut_to_shortest: bool | None = False,
@@ -340,6 +340,8 @@ class SyncedDataset:
         for name in self.datasets:
             if hasattr(self, f"{name}_aligned_"):
                 delattr(self, f"{name}_aligned_")
+        if hasattr(self, "lags_samples_"):
+            del self.lags_samples_
         use_resampled = all("data_resampled" in item for item in self.datasets.values())
         rates = {
             item["sampling_rate_resampled" if use_resampled else "sampling_rate"] for item in self.datasets.values()
@@ -477,7 +479,7 @@ class SyncedDataset:
         self,
         primary: np.ndarray | pd.DataFrame,
         secondary: np.ndarray | pd.DataFrame,
-        fs: float,
+        _fs: float,
     ) -> int:
         """Estimate the signed lag (in samples) of ``primary`` relative to ``secondary``.
 

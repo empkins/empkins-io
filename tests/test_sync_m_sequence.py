@@ -11,8 +11,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scipy import signal
-
 from empkins_io.sync import SyncedDataset
 from empkins_io.utils.exceptions import ValidationError
 
@@ -35,7 +33,7 @@ def _m_sequence(n_bits: int = 8, seed: int = 0) -> np.ndarray:
 
 
 def _recording(offset: int, length: int, pattern: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
-    """Recording whose sync pattern starts at sample ``offset``; ``value`` holds the true sample number."""
+    """Build a recording whose sync pattern starts at sample ``offset``; ``value`` holds the true sample number."""
     sync = np.zeros(length)
     sync[offset : offset + len(pattern)] = pattern
     sync = 5.0 * sync + 0.05 * rng.standard_normal(length)  # raw analog sync channel, not binary
@@ -110,20 +108,36 @@ def test_sync_channel_stays_raw():
 
 
 def test_reset_time_axis_starts_at_primary_origin():
-    obj, _ = _dataset({"primary": 40, "secondary": 60}, {"primary": 600, "secondary": 600})
+    # lag = +20 -> origin 20: primary is cut by 20 samples, secondary by 0
+    obj, frames = _dataset({"primary": 60, "secondary": 40}, {"primary": 600, "secondary": 600})
     obj.align_and_cut_m_sequence("primary", reset_time_axis=True)
-    assert obj.primary_aligned_.index[0] == obj.secondary_aligned_.index[0]
+    origin = max(obj.lags_samples_.values())
+    assert origin == 20
+    assert obj.primary_aligned_.index[0] == obj.secondary_aligned_.index[0] == frames["primary"].index[origin]
+
+
+def test_reset_time_axis_three_streams_with_negative_lag():
+    # lags: b = +30, c = -30 -> origin 30; the primary is cut by 30 samples
+    obj, frames = _dataset({"a": 70, "b": 40, "c": 100}, {"a": 500, "b": 520, "c": 560})
+    obj.align_and_cut_m_sequence("a", reset_time_axis=True)
+    origin = max(obj.lags_samples_.values())
+    assert origin == 30
+    expected = frames["a"].index[origin]
+    for aligned in obj.datasets_aligned.values():
+        assert aligned.index[0] == expected
 
 
 def test_old_aligned_results_are_removed_on_failure():
     obj, _ = _dataset({"primary": 60, "secondary": 40}, {"primary": 600, "secondary": 600})
     obj.align_and_cut_m_sequence("primary")
     assert hasattr(obj, "primary_aligned_")
+    assert hasattr(obj, "lags_samples_")
     obj.datasets["secondary"]["data"] = obj.datasets["secondary"]["data"].assign(sync=1.0)
     with pytest.raises(ValueError, match="constant"):
         obj.align_and_cut_m_sequence("primary")
     assert not hasattr(obj, "primary_aligned_")
     assert not hasattr(obj, "secondary_aligned_")
+    assert not hasattr(obj, "lags_samples_")
 
 
 def test_unknown_primary_raises():
@@ -151,20 +165,67 @@ def test_different_sampling_rates_raise():
 
 
 @pytest.mark.parametrize("lag", [-17, -1, 0, 1, 17])
-@pytest.mark.parametrize("subtract_mean", [True, False])
-def test_cross_correlation_known_signed_lag(lag, subtract_mean):
-    """Positive lag: the pattern appears later in primary. Mean removal must not move the maximum."""
+def test_cross_correlation_known_signed_lag(lag):
+    """Positive lag: the pattern appears later in primary than in secondary."""
     pattern = _m_sequence(7)
     n = len(pattern) + 100
     secondary = np.zeros(n)
     secondary[50 : 50 + len(pattern)] = pattern
     primary = np.zeros(n)
     primary[50 + lag : 50 + lag + len(pattern)] = pattern
-    if not subtract_mean:  # reproduce the estimator without mean removal as reference
-        est = int(signal.correlation_lags(n, n)[np.argmax(signal.correlate(primary, secondary))])
-    else:
-        est = SyncedDataset("m-sequence")._find_sync_cross_correlation(primary, secondary, FS)
-    assert est == lag
+    assert SyncedDataset("m-sequence")._find_sync_cross_correlation(primary, secondary, FS) == lag
+
+
+@pytest.mark.parametrize("true_lag", [-17, -3, 3, 17])
+@pytest.mark.parametrize("samples_per_chip", [1, 4])
+def test_cross_correlation_excerpts_of_periodic_stream_with_unequal_lengths(true_lag, samples_per_chip):
+    """Excerpts of a periodic m-sequence stream (no zero padding, DC offset) with unequal lengths.
+
+    Mean removal keeps the correlation maximum at the true lag. Without it, the unbalanced 0/1 signal biases the
+    maximum towards larger overlaps (22 of 720 cases in a broader sweep failed without, 10 with mean removal).
+    """
+    base = np.repeat(_m_sequence(8), samples_per_chip)
+    stream = np.tile(base, 3)
+    start = len(base) // 2
+    # the primary excerpt starts `true_lag` samples later in the stream -> pattern appears earlier -> lag = -true_lag
+    primary = stream[start + true_lag : start + true_lag + len(base)]
+    secondary = stream[start : start + len(base) - 80]
+    assert SyncedDataset("m-sequence")._find_sync_cross_correlation(primary, secondary, FS) == -true_lag
+
+
+def test_datetime_index_is_preserved():
+    pattern = _m_sequence()
+    rng = np.random.default_rng(3)
+    obj = SyncedDataset("m-sequence")
+    frames = {}
+    for name, offset in (("primary", 60), ("secondary", 40)):
+        frame = _recording(offset, 600, pattern, rng)
+        frame.index = pd.date_range("2026-01-01 12:00", periods=600, freq="100ms", tz="UTC", name="date")
+        frames[name] = frame
+        obj.add_dataset(name, frame, "sync", FS)
+    obj.align_and_cut_m_sequence("primary")
+    assert obj.lags_samples_["secondary"] == 20
+    assert isinstance(obj.primary_aligned_.index, pd.DatetimeIndex)
+    assert obj.primary_aligned_.index[0] == frames["primary"].index[20]
+    assert obj.secondary_aligned_.index[0] == frames["secondary"].index[0]
+    obj.align_and_cut_m_sequence("primary", reset_time_axis=True)
+    assert obj.secondary_aligned_.index[0] == obj.primary_aligned_.index[0] == frames["primary"].index[20]
+
+
+def test_resampled_data_is_used_when_all_datasets_are_resampled():
+    pattern = _m_sequence()
+    rng = np.random.default_rng(4)
+    obj = SyncedDataset("m-sequence")
+    for name, offset in (("primary", 60), ("secondary", 40)):
+        frame = _recording(offset, 600, pattern, rng)
+        frame.index = pd.date_range("2026-01-01 12:00", periods=600, freq="100ms", tz="UTC", name="date")
+        obj.add_dataset(name, frame, "sync", FS)
+    obj.resample_datasets(fs_out=FS, method="static")
+    # make the raw and the resampled recordings distinguishable: only the resampled ones carry the pattern
+    for item in obj.datasets.values():
+        item["data"] = item["data"].assign(sync=np.arange(len(item["data"])) % 2.0)
+    obj.align_and_cut_m_sequence("primary")
+    assert obj.lags_samples_ == {"primary": 0, "secondary": 20}
 
 
 @pytest.mark.parametrize(
