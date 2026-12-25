@@ -264,10 +264,13 @@ def _get_euler_in_seq_order(data: pd.DataFrame, seq: str) -> np.ndarray:
         return data.to_numpy()
     raw_labels = list(data.columns.get_level_values(-1))
     if [str(label).lower() for label in raw_labels] != axes:
-        raise ValueError(
-            f"Euler angle columns {raw_labels} do not match seq '{seq}'; pass seq='{''.join(map(str, raw_labels))}' "
-            "(if the columns are in the order of the rotation sequence) or reorder the columns."
-        )
+        msg = f"Euler angle columns {raw_labels} do not match seq '{seq}'. "
+        if sorted(str(label).lower() for label in raw_labels) == sorted(axes):
+            msg += f"Pass seq='{''.join(map(str, raw_labels))}' (if the columns are in the order of the rotation "
+            msg += "sequence) or reorder the columns."
+        else:
+            msg += "The column labels must be x, y, z in the order of the rotation sequence."
+        raise ValueError(msg)
     return data.to_numpy()
 
 
