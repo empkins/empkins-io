@@ -56,7 +56,7 @@ class D07MainStudyDataset(Dataset):
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     @property
-    def data_to_exclude(self) -> Sequence[str]:
+    def data_to_exclude(self) -> Sequence[str | tuple[str, ...]]:
         """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``.
 
         The index is cached in ``subset_index``; use ``set_params(subset_index=None)`` or a new instance to

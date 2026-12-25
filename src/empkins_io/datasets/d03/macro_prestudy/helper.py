@@ -1,8 +1,10 @@
 import json
 import math
+import os
 import shutil
 import tarfile
 import tempfile
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -442,6 +444,22 @@ def _safe_extractall(tar: tarfile.TarFile, path: path_t) -> None:
     tar.extractall(path=path)  # noqa: S202
 
 
+def _check_archive_layout(tar: tarfile.TarFile, expected_name: str) -> None:
+    """Ensure that the archive contains exactly one top-level entry called ``expected_name``."""
+    top_level = set()
+    for member in tar.getmembers():
+        parts = [part for part in Path(member.name).parts if part not in ("", ".")]
+        if not parts:
+            continue
+        if Path(member.name).is_absolute() or parts[0] == "..":
+            raise tarfile.TarError(f"Archive member {member.name!r} would be extracted outside the destination")
+        top_level.add(parts[0])
+    if top_level != {expected_name}:
+        raise tarfile.TarError(
+            f"Expected the archive to contain only the top-level entry {expected_name!r}, found {sorted(top_level)}"
+        )
+
+
 def extract_opendbm_data(
     base_path: path_t, subject_id: str, condition: str, suffix: str | None = None, *, overwrite: bool = False
 ):
@@ -458,14 +476,20 @@ def extract_opendbm_data(
     suffix : str, optional
         suffix of the archive file name
     overwrite : bool, optional
-        ``True`` to replace an existing extraction, ``False`` to raise an error instead. The archive is first
-        extracted into a temporary folder next to the target and the existing extraction is only removed once
-        extraction succeeded, so a failing extraction leaves the old data untouched. Default: ``False``
+        ``True`` to replace an existing extraction, ``False`` to raise an error instead. The archive layout is
+        validated and extracted into a temporary folder first. The existing extraction is then renamed to a backup,
+        the new one is renamed into place, and the backup is deleted afterwards. If any step fails, the previous
+        extraction is restored. Only the extraction folder itself is touched, never its siblings. Default: ``False``
 
     Raises
     ------
     FileExistsError
         if an extraction already exists and ``overwrite`` is ``False``
+    FileNotFoundError
+        if the archive does not exist
+    tarfile.TarError
+        if the archive does not contain exactly one top-level entry named like the extraction folder, or if it
+        contains unsafe members
 
     """
     base_path = Path(base_path)
@@ -480,24 +504,40 @@ def extract_opendbm_data(
         raise FileExistsError(
             f"Extraction already exists: {data_path}. Pass overwrite=True to replace it (this deletes the folder)."
         )
+    if not tarfile_path.is_file():
+        raise FileNotFoundError(f"OpenDBM archive not found: {tarfile_path}")
+
+    # Validate the archive layout before touching anything on disk.
+    with tarfile.open(tarfile_path, "r:gz") as tar:
+        _check_archive_layout(tar, data_path.name)
 
     parent = data_path.parent
+    parent_existed = parent.exists()
     parent.mkdir(parents=True, exist_ok=True)
     tmp_dir = Path(tempfile.mkdtemp(dir=parent, prefix=".opendbm_extract_"))
+    backup = parent / f".{data_path.name}.backup_{uuid.uuid4().hex}"
     try:
         with tarfile.open(tarfile_path, "r:gz") as tar:
             _safe_extractall(tar, tmp_dir)
-        if data_path.exists():
-            shutil.rmtree(data_path)
-        for entry in tmp_dir.iterdir():
-            destination = parent / entry.name
-            if destination.is_dir() and not destination.is_symlink():
-                shutil.rmtree(destination)
-            elif destination.exists() or destination.is_symlink():
-                destination.unlink()
-            shutil.move(str(entry), str(destination))
+        new_data = tmp_dir / data_path.name
+        had_old = data_path.exists() or data_path.is_symlink()
+        if had_old:
+            os.replace(data_path, backup)
+        try:
+            os.replace(new_data, data_path)
+        except BaseException:
+            if had_old:
+                os.replace(backup, data_path)
+            raise
+        if had_old:
+            if backup.is_symlink() or backup.is_file():
+                backup.unlink()
+            else:
+                shutil.rmtree(backup)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+        if not parent_existed and not any(parent.iterdir()):
+            parent.rmdir()
 
 
 def write_file_to_opendbm_tar(

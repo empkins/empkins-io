@@ -74,15 +74,15 @@ def test_extraction_without_data_filter_blocks_symlink_chain(tmp_path, archive_p
     monkeypatch.delattr(tarfile, "data_filter", raising=False)
     archive, target = archive_paths
     with tarfile.open(archive, "w:gz") as handle:
-        link = tarfile.TarInfo("s")
+        link = tarfile.TarInfo("OpenDBM/s")
         link.type = tarfile.SYMTYPE
         link.linkname = "."
         handle.addfile(link)
-        link = tarfile.TarInfo("s/l")
+        link = tarfile.TarInfo("OpenDBM/s/l")
         link.type = tarfile.SYMTYPE
         link.linkname = ".."
         handle.addfile(link)
-        info = tarfile.TarInfo("s/l/escaped.txt")
+        info = tarfile.TarInfo("OpenDBM/s/l/escaped.txt")
         info.size = 4
         handle.addfile(info, io.BytesIO(b"data"))
     with pytest.raises(tarfile.TarError):
@@ -96,7 +96,7 @@ def test_extraction_without_data_filter_rejects_links(tmp_path, archive_paths, m
     monkeypatch.delattr(tarfile, "data_filter", raising=False)
     archive, _ = archive_paths
     with tarfile.open(archive, "w:gz") as handle:
-        info = tarfile.TarInfo("link")
+        info = tarfile.TarInfo("OpenDBM/link")
         info.type = link_type
         info.linkname = "inside.txt"
         handle.addfile(info)
@@ -172,3 +172,68 @@ def test_dataset_method_passes_overwrite_through(tmp_path):
         mocked.reset_mock()
         dataset.extract_opendbm_data()
         mocked.assert_called_once_with(tmp_path, "001", "cond", None, overwrite=False)
+
+
+def test_sibling_directories_are_never_touched(tmp_path, archive_paths):
+    archive, target = archive_paths
+    sibling = target.parent / "sibling"
+    sibling.mkdir(parents=True)
+    (sibling / "keep.txt").write_text("keep")
+    _write_archive(archive, {"OpenDBM/a.txt": b"a", "sibling/x.txt": b"x"})
+    for overwrite in (False, True):
+        with pytest.raises(tarfile.TarError, match="top-level"):
+            extract_opendbm_data(tmp_path, "001", "condition", overwrite=overwrite)
+        assert (sibling / "keep.txt").read_text() == "keep"
+        assert not (sibling / "x.txt").exists()
+        assert not target.exists()
+        assert [p.name for p in target.parent.iterdir()] == ["sibling"]
+
+
+def test_archive_without_expected_top_level_entry_is_rejected(tmp_path, archive_paths):
+    archive, target = archive_paths
+    _write_archive(archive, {"other/a.txt": b"a"})
+    target.mkdir(parents=True)
+    (target / "old.txt").write_text("old")
+    with pytest.raises(tarfile.TarError, match="OpenDBM"):
+        extract_opendbm_data(tmp_path, "001", "condition", overwrite=True)
+    assert (target / "old.txt").read_text() == "old"
+    assert [p.name for p in target.parent.iterdir()] == ["OpenDBM"]
+
+
+def test_missing_archive_leaves_no_directories_behind(tmp_path, archive_paths):
+    archive, target = archive_paths
+    assert not archive.exists()
+    with pytest.raises(FileNotFoundError, match="input.tar.gz"):
+        extract_opendbm_data(tmp_path, "001", "condition")
+    assert not target.parent.exists()
+
+
+def test_overwrite_restores_previous_extraction_if_swap_fails(tmp_path, archive_paths, monkeypatch):
+    import os
+
+    archive, target = archive_paths
+    _write_archive(archive, {"OpenDBM/new.txt": b"new"})
+    target.mkdir(parents=True)
+    (target / "old.txt").write_text("old")
+
+    real_replace = os.replace
+
+    def failing_replace(src, dst):
+        if str(src).endswith("OpenDBM") and ".opendbm_extract_" in str(src):
+            raise OSError("boom")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr("empkins_io.datasets.d03.macro_prestudy.helper.os.replace", failing_replace)
+    with pytest.raises(OSError, match="boom"):
+        extract_opendbm_data(tmp_path, "001", "condition", overwrite=True)
+    assert (target / "old.txt").read_text() == "old"
+    assert [p.name for p in target.parent.iterdir()] == ["OpenDBM"]
+
+
+def test_overwrite_leaves_no_backup_behind(tmp_path, archive_paths):
+    archive, target = archive_paths
+    _write_archive(archive, {"OpenDBM/new.txt": b"new"})
+    target.mkdir(parents=True)
+    (target / "old.txt").write_text("old")
+    extract_opendbm_data(tmp_path, "001", "condition", overwrite=True)
+    assert [p.name for p in target.parent.iterdir()] == ["OpenDBM"]
