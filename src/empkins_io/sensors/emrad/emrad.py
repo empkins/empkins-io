@@ -174,17 +174,14 @@ class EmradDataset:
         path = Path(path)
         _assert_file_extension(path, (".h5", ".hd5", ".hdf5"))
 
-        file: h5py.File = h5py.File(path, mode="r")
-        if "Radar" not in file:
-            raise InvalidFileFormatError(
-                f"Invalid file format! Expected HDF5 file with 'Radar' as key. Got {list(file.keys())}."
-            )
-        file = file["Radar"]
-        start_time = file.attrs["start"]
-
-        data = {
-            key: pd.DataFrame(file[key], columns=pd.Index(["I", "Q", "Sync_In", "Sync_Out"], name="channel"))
-            for key in file
-        }
+        with h5py.File(path, mode="r") as handle:
+            if "Radar" not in handle:
+                raise InvalidFileFormatError("Expected HDF5 file with a Radar group")
+            group = handle["Radar"]
+            start_time = group.attrs["start"]
+            data = {
+                key: pd.DataFrame(group[key][:], columns=pd.Index(["I", "Q", "Sync_In", "Sync_Out"], name="channel"))
+                for key in group
+            }
 
         return cls(data, start_time, tz, sampling_rate_hz)
