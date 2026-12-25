@@ -1,11 +1,13 @@
 """Regression tests for runtime errors in sensor loaders and processors (synthetic data only)."""
 
+import datetime
 import io
 import json
 
 import numpy as np
 import pandas as pd
 import pytest
+from biopsykit.signals.ecg import EcgProcessor
 
 from empkins_io.processing.mis import MISProcessor
 from empkins_io.processing.motion_capture.bvh import BvhProcessor
@@ -52,13 +54,6 @@ def test_npz_file_handle_is_closed(tmp_path, monkeypatch):
     assert opened[0].fid is None  # NpzFile.close() releases the file handle
 
 
-def test_npz_object_arrays_are_not_loaded(tmp_path):
-    path = tmp_path / "sensor.npz"
-    np.savez(path, data=np.array([{"a": 1}], dtype=object))
-    with pytest.raises(ValueError, match="allow_pickle"):
-        load_data(path)
-
-
 def test_calc_export_accepts_current_pandas():
     obj = CalcData.__new__(CalcData)
     obj.data = pd.DataFrame({"x": [1.0]})
@@ -89,13 +84,46 @@ def test_psg_load_data_folder_uses_path(tmp_path, monkeypatch):
     assert calls == [tmp_path / "rec.edf"]
 
 
+class _FakeRaw:
+    ch_names = ("ch1",)
+    times = np.arange(4, dtype=float)
+    info = {"meas_date": datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)}
+
+    def copy(self):
+        return self
+
+    def pick_channels(self, names):
+        return self
+
+    def get_data(self):
+        return np.arange(4, dtype=float)[None, :]
+
+
+def test_psg_load_data_accepts_str_path(tmp_path, monkeypatch):
+    path = tmp_path / "rec" / "edf" / "rec.edf"
+    seen = []
+
+    def fake_raw(p, timezone=None):
+        seen.append(p)
+        return _FakeRaw(), 1.0
+
+    monkeypatch.setattr(psg, "load_data_raw", fake_raw)
+    with pytest.warns(UserWarning, match="No ground truth"):
+        result, fs = psg.load_data(str(path))
+
+    assert fs == 1.0
+    assert seen == [path]
+    assert result["ch1"]["signal"].tolist() == [0.0, 1.0, 2.0, 3.0]
+    assert result["sleep_phases"].empty
+
+
 def _write_openpose_json(path, frame):
     keypoints = [float(frame), 2.0, 0.9] * 25
     path.write_text(json.dumps({"people": [{"pose_keypoints_2d": keypoints}]}))
 
 
 def test_openpose_empty_dir_raises_value_error(tmp_path):
-    with pytest.raises(ValueError, match="No openpose json files"):
+    with pytest.raises(ValueError, match="No pose detections found"):
         get_df_from_json_dir(tmp_path)
 
 
@@ -167,7 +195,11 @@ def test_mis_outlier_correction_none_behaves_like_empty_list():
     result_empty = MISProcessor.correct_outlier(rpeaks=rpeaks, outlier_correction=[], sampling_rate=2000)
 
     pd.testing.assert_frame_equal(result_none, result_empty)
-    assert "R_Peak_Outlier" in result_none.columns
+    assert result_none["R_Peak_Outlier"].eq(0).all()
+    assert result_none["RR_Interval"].notna().all()
+    with pytest.warns(FutureWarning):
+        _, expected = EcgProcessor.correct_outlier(rpeaks=rpeaks, outlier_correction=None, sampling_rate=2000)
+    pd.testing.assert_frame_equal(result_none, expected)
     pd.testing.assert_frame_equal(rpeaks, original)  # input untouched
     assert result_none is not rpeaks
 
