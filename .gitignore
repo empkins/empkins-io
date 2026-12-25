@@ -85,3 +85,6 @@ MANIFEST
 # local direnv configuration (see .envrc.example)
 .envrc
 .direnv/
+
+# local agent handoff notes
+HANDOFF.md
