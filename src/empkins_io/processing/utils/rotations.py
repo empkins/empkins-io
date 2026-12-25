@@ -56,8 +56,10 @@ def euler_to_quat(data: pd.DataFrame, seq: str | None = "xyz", degrees: bool | N
     Parameters
     ----------
     data : :class:`~pandas.DataFrame`
-        dataframe with rotation data in euler angles. The columns (last level) must be labeled with the axes of
-        ``seq`` (e.g., ``x``, ``y``, ``z``); they are matched to ``seq`` by label, independent of their order.
+        dataframe with rotation data in euler angles. The columns (last level) must be labeled exactly like
+        ``seq`` (same order, case-insensitive), e.g., ``y``, ``x``, ``z`` for ``seq="yxz"``. Columns are *not*
+        reordered. For sequences with a repeated axis (e.g., ``"zxz"``) the labels are not checked and the columns
+        are used by position.
     seq : str
         Specifies sequence of axes for rotations. Up to 3 characters
         belonging to the set {'X', 'Y', 'Z'} for intrinsic rotations, or
@@ -77,7 +79,7 @@ def euler_to_quat(data: pd.DataFrame, seq: str | None = "xyz", degrees: bool | N
     Raises
     ------
     ValueError
-        if the column labels of ``data`` do not match the axes of ``seq``.
+        if the column labels of ``data`` do not match ``seq`` (labels outside x/y/z or a different order).
 
     """
     rot_euler = Rotation.from_euler(seq, _get_euler_in_seq_order(data, seq), degrees=degrees)
@@ -255,17 +257,18 @@ def _quat_axis_labels(data: pd.DataFrame) -> list[str]:
 
 
 def _get_euler_in_seq_order(data: pd.DataFrame, seq: str) -> np.ndarray:
-    """Return the euler angles as array with columns ordered like ``seq``, matched by the axis labels."""
+    """Validate that the euler columns are labeled exactly like ``seq`` (same order) and return them as array."""
     axes = list(seq.lower())
-    labels = [str(label).lower() for label in data.columns.get_level_values(-1)]
     if len(set(axes)) != len(axes):
-        # proper euler angles (e.g., "zxz") cannot be matched by label => positional
+        # proper euler angles (e.g., "zxz") cannot be validated by label => positional
         return data.to_numpy()
-    if len(labels) != len(axes) or sorted(labels) != sorted(axes):
+    raw_labels = list(data.columns.get_level_values(-1))
+    if [str(label).lower() for label in raw_labels] != axes:
         raise ValueError(
-            f"Euler angle columns {list(data.columns.get_level_values(-1))} do not match the axes of seq='{seq}'."
+            f"Euler angle columns {raw_labels} do not match seq '{seq}'; pass seq='{''.join(map(str, raw_labels))}' "
+            "(if the columns are in the order of the rotation sequence) or reorder the columns."
         )
-    return data.to_numpy()[:, [labels.index(axis) for axis in axes]]
+    return data.to_numpy()
 
 
 def _get_quat_xyzw(data: pd.DataFrame) -> np.ndarray:

@@ -128,9 +128,8 @@ class TestHierarchical:
         out_wxyz = out["a"][list("wxyz")].to_numpy()
         # new behaviour: label "w" holds the scalar part
         np.testing.assert_allclose(np.abs(out_wxyz[:, 0]), np.abs(expected_xyzw[:, 3]), atol=1e-12)
-        # Illustration of the old behaviour: the xyzw result was written 1:1 under the (w,x,y,z) labels, i.e.,
-        # the "w" column held the x component. The correct scalar part is clearly different from that.
-        assert np.abs(np.abs(expected_xyzw[:, 0]) - np.abs(expected_xyzw[:, 3])).max() > 0.5
+        # Old behaviour (main 458adec), for illustration only: the xyzw result was written 1:1 under the (w,x,y,z)
+        # labels, i.e., the "w" column held the x component instead of the scalar part.
         np.testing.assert_allclose(
             Rotation.from_quat(out[["a"]].droplevel(0, axis=1)[list("xyzw")]).as_matrix(),
             Rotation.from_quat(expected_xyzw).as_matrix(),
@@ -239,28 +238,39 @@ BVH_EXPECTED_WITH_FILTER = [
 
 
 class TestEulerColumnOrder:
-    def test_euler_to_quat_matches_labels_to_seq(self):
-        angles = _angles(13)  # columns in x,y,z order
-        euler = pd.DataFrame(angles, columns=list("xyz"))
-        quat = euler_to_quat(euler, seq="yxz")
-        expected = Rotation.from_euler("yxz", angles[:, [1, 0, 2]]).as_quat()
-        np.testing.assert_allclose(quat.to_numpy(), expected, atol=1e-12)
-        # same result if the columns are given in sequence order
-        quat_seq = euler_to_quat(euler[list("yxz")], seq="yxz")
-        np.testing.assert_allclose(quat_seq.to_numpy(), expected, atol=1e-12)
+    def test_euler_to_quat_permuted_labels_raise(self):
+        euler = pd.DataFrame(_angles(13), columns=list("xyz"))
+        with pytest.raises(ValueError, match=r"do not match seq 'yxz'"):
+            euler_to_quat(euler, seq="yxz")
+        # same data labeled in the order of the sequence works and equals scipy
+        angles = _angles(13)
+        quat = euler_to_quat(pd.DataFrame(angles, columns=list("yxz")), seq="yxz")
+        np.testing.assert_allclose(quat.to_numpy(), Rotation.from_euler("yxz", angles).as_quat(), atol=1e-12)
 
-    def test_euler_to_quat_hierarchical_matches_labels_to_seq(self):
+    def test_euler_to_quat_hierarchical_permuted_labels_raise(self):
         angles = _angles(14)
-        quat = euler_to_quat_hierarchical(_hier(angles, ["a"], "quat", "xyz"), seq="yxz")
+        with pytest.raises(ValueError, match=r"do not match seq 'yxz'"):
+            euler_to_quat_hierarchical(_hier(angles, ["a"], "quat", "xyz"), seq="yxz")
+        quat = euler_to_quat_hierarchical(_hier(angles, ["a"], "quat", "yxz"), seq="yxz")
         np.testing.assert_allclose(
-            quat["a"]["quat"].to_numpy(), Rotation.from_euler("yxz", angles[:, [1, 0, 2]]).as_quat(), atol=1e-12
+            quat["a"]["quat"].to_numpy(), Rotation.from_euler("yxz", angles).as_quat(), atol=1e-12
         )
+
+    def test_euler_to_quat_labels_case_insensitive(self):
+        angles = _angles(16)
+        quat = euler_to_quat(pd.DataFrame(angles, columns=list("YXZ")), seq="yxz")
+        np.testing.assert_allclose(quat.to_numpy(), Rotation.from_euler("yxz", angles).as_quat(), atol=1e-12)
 
     @pytest.mark.parametrize("labels", [["x", "y", "q"], ["x", "y"], ["rx", "ry", "rz"]])
     def test_euler_to_quat_label_mismatch_raises(self, labels):
         euler = pd.DataFrame(_angles(15)[:, : len(labels)], columns=labels)
         with pytest.raises(ValueError, match=r"do not match"):
             euler_to_quat(euler, seq="xyz")
+
+    def test_euler_to_quat_repeated_axis_is_positional(self):
+        angles = _angles(17)
+        quat = euler_to_quat(pd.DataFrame(angles, columns=["a", "b", "c"]), seq="zxz")
+        np.testing.assert_allclose(quat.to_numpy(), Rotation.from_euler("zxz", angles).as_quat(), atol=1e-12)
 
 
 def _synthetic_drift_data():
