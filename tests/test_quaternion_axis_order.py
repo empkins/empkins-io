@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from empkins_io.processing.motion_capture._base import _BaseMotionCaptureProcessor
+from empkins_io.processing.motion_capture.bvh import BvhProcessor
+from empkins_io.processing.motion_capture.calc import CalcProcessor
 from empkins_io.processing.utils.rotations import (
     euler_to_quat,
     euler_to_quat_hierarchical,
@@ -12,6 +14,8 @@ from empkins_io.processing.utils.rotations import (
     rotate_quat,
     rotate_quat_hierarchical,
 )
+from empkins_io.sensors.motion_capture.motion_capture_formats.bvh import BvhData
+from empkins_io.sensors.motion_capture.motion_capture_formats.calc import CalcData
 from scipy.spatial.transform import Rotation
 
 N = 20
@@ -124,9 +128,9 @@ class TestHierarchical:
         out_wxyz = out["a"][list("wxyz")].to_numpy()
         # new behaviour: label "w" holds the scalar part
         np.testing.assert_allclose(np.abs(out_wxyz[:, 0]), np.abs(expected_xyzw[:, 3]), atol=1e-12)
-        # old behaviour: the xyzw result was written 1:1 under the (w,x,y,z) labels => "w" column held the x component
-        old_wxyz = expected_xyzw
-        assert np.max(np.abs(np.abs(old_wxyz[:, 0]) - np.abs(expected_xyzw[:, 3]))) > 0.5
+        # Illustration of the old behaviour: the xyzw result was written 1:1 under the (w,x,y,z) labels, i.e.,
+        # the "w" column held the x component. The correct scalar part is clearly different from that.
+        assert np.abs(np.abs(expected_xyzw[:, 0]) - np.abs(expected_xyzw[:, 3])).max() > 0.5
         np.testing.assert_allclose(
             Rotation.from_quat(out[["a"]].droplevel(0, axis=1)[list("xyzw")]).as_matrix(),
             Rotation.from_quat(expected_xyzw).as_matrix(),
@@ -143,16 +147,16 @@ class TestHierarchical:
 class TestErrors:
     def test_missing_axis_labels_raise(self):
         q = pd.DataFrame(Rotation.from_euler("xyz", _angles(9)).as_quat(), columns=["q0", "q1", "q2", "q3"])
-        with pytest.raises(ValueError, match="xyzw|labeled"):
+        with pytest.raises(ValueError, match=r"labeled"):
             quat_to_euler(q)
-        with pytest.raises(ValueError, match="labeled"):
+        with pytest.raises(ValueError, match=r"labeled"):
             rotate_quat(q, q)
 
     def test_missing_axis_labels_hierarchical_raise(self):
         q = _hier(Rotation.from_euler("xyz", _angles(9)).as_quat(), ["a"], "quat", ["q0", "q1", "q2", "q3"])
-        with pytest.raises(ValueError, match="labeled"):
+        with pytest.raises(ValueError, match=r"labeled"):
             quat_to_euler_hierarchical(q)
-        with pytest.raises(ValueError, match="labeled"):
+        with pytest.raises(ValueError, match=r"labeled"):
             rotate_quat_hierarchical(q, q)
 
 
@@ -172,12 +176,10 @@ class TestRoundTripWithoutFilter:
     def test_bvh_like_roundtrip_degrees(self):
         angles = _angles(11)
         euler = _hier(angles, ["a"], "rot", "yxz")
-        out, _ = _Proc()._filter_rotation_drift(euler, [{"N": 1, "Wn": 0.01}][:0], to_euler=True)
+        out, _ = _Proc()._filter_rotation_drift(euler, [], to_euler=True)
         np.testing.assert_allclose(np.deg2rad(out["a"]["rot"][list("yxz")].to_numpy()), angles, atol=1e-10)
 
-    def test_calc_roundtrip_without_filter(self, tmp_path):
-        from empkins_io.processing.motion_capture.calc import CalcProcessor
-        from empkins_io.sensors.motion_capture.motion_capture_formats.calc import CalcData
+    def test_calc_roundtrip_without_filter(self):
 
         proc = CalcProcessor.__new__(CalcProcessor)
         proc.sampling_rate = 60.0
@@ -210,8 +212,6 @@ def test_calc_filter_rotation_drift_pinned_values_before_after():
     0.228949) came out as (-0.132431, 0.119647, 0.257859, 0.949555), i.e., wrong euler sequence ("xyz" instead of
     "yxz") and xyzw values written under w,x,y,z labels.
     """
-    from empkins_io.processing.motion_capture.calc import CalcProcessor
-    from empkins_io.sensors.motion_capture.motion_capture_formats.calc import CalcData
 
     quat_xyzw = Rotation.from_euler("yxz", [[0.3, -0.2, 0.5], [0.31, -0.19, 0.52]]).as_quat()
     cols = pd.MultiIndex.from_product([["a"], ["quat"], list("wxyz")], names=["body_part", "channel", "axis"])
@@ -227,3 +227,102 @@ def test_calc_filter_rotation_drift_pinned_values_before_after():
     old_first_frame = np.array([-0.132431, 0.119647, 0.257859, 0.949555])
     assert np.abs(old_first_frame - data.iloc[0].to_numpy()).max() > 0.7
     np.testing.assert_allclose(res.to_numpy(), data.to_numpy(), atol=1e-12)
+
+
+# generated with main @ 458adec (before the quaternion fix), rows = frames 0, 100, 300, 599
+BVH_EXPECTED_WITH_FILTER = [
+    [-0.0, 0.0, 0.0, 25.24413, 9.588511, -0.0],
+    [-23.669971, 0.056401, -0.631742, -23.819012, 10.627715, 0.296393],
+    [6.361278, -2.274586, -1.420752, 32.505027, 7.386582, 0.049303],
+    [10.166465, -7.135183, -3.819334, 35.372369, 1.649658, -0.648928],
+]
+
+
+class TestEulerColumnOrder:
+    def test_euler_to_quat_matches_labels_to_seq(self):
+        angles = _angles(13)  # columns in x,y,z order
+        euler = pd.DataFrame(angles, columns=list("xyz"))
+        quat = euler_to_quat(euler, seq="yxz")
+        expected = Rotation.from_euler("yxz", angles[:, [1, 0, 2]]).as_quat()
+        np.testing.assert_allclose(quat.to_numpy(), expected, atol=1e-12)
+        # same result if the columns are given in sequence order
+        quat_seq = euler_to_quat(euler[list("yxz")], seq="yxz")
+        np.testing.assert_allclose(quat_seq.to_numpy(), expected, atol=1e-12)
+
+    def test_euler_to_quat_hierarchical_matches_labels_to_seq(self):
+        angles = _angles(14)
+        quat = euler_to_quat_hierarchical(_hier(angles, ["a"], "quat", "xyz"), seq="yxz")
+        np.testing.assert_allclose(
+            quat["a"]["quat"].to_numpy(), Rotation.from_euler("yxz", angles[:, [1, 0, 2]]).as_quat(), atol=1e-12
+        )
+
+    @pytest.mark.parametrize("labels", [["x", "y", "q"], ["x", "y"], ["rx", "ry", "rz"]])
+    def test_euler_to_quat_label_mismatch_raises(self, labels):
+        euler = pd.DataFrame(_angles(15)[:, : len(labels)], columns=labels)
+        with pytest.raises(ValueError, match=r"do not match"):
+            euler_to_quat(euler, seq="xyz")
+
+
+def _synthetic_drift_data():
+    """Static pose x oscillation x slow global yaw drift (90 deg in 100 s) as Calc-style quaternion data."""
+    n, fs = 6000, 60.0
+    t = np.arange(n) / fs
+    pose = Rotation.from_euler("YXZ", [0.7, -0.4, 1.2])
+    osc = Rotation.from_euler(
+        "YXZ",
+        np.c_[
+            0.1 * np.sin(2 * np.pi * 0.5 * t), 0.08 * np.sin(2 * np.pi * 0.7 * t), 0.05 * np.sin(2 * np.pi * 1.1 * t)
+        ],
+    )
+    drift = Rotation.from_euler("Y", np.linspace(0, np.deg2rad(90), n)[:, None])
+    measured = drift * pose * osc
+    target = drift[0] * pose * osc
+    cols = pd.MultiIndex.from_product([["Hips"], ["quat"], list("wxyz")], names=["body_part", "channel", "axis"])
+    data = pd.DataFrame(measured.as_quat()[:, [3, 0, 1, 2]], columns=cols, index=t)
+    return data, measured, target, fs
+
+
+def _calc_processor(data, fs):
+    proc = CalcProcessor.__new__(CalcProcessor)
+    proc.sampling_rate = fs
+    calc = CalcData.__new__(CalcData)
+    calc.data = data.copy()
+    proc.data_dict = {"raw": calc}
+    return proc
+
+
+def test_calc_filter_rotation_drift_removes_drift():
+    """With an active filter the residual error w.r.t. the drift-free pose must be small (main: median ~99 deg)."""
+    data, measured, target, fs = _synthetic_drift_data()
+    out = _calc_processor(data, fs).filter_rotation_drift("raw", [{"N": 1, "Wn": 0.01}]).data
+    result = Rotation.from_quat(out["Hips"]["quat"][list("xyzw")].to_numpy())
+    edge = slice(600, -600)  # ignore filter edge effects
+    err_raw = np.rad2deg((measured.inv() * target).magnitude())[edge]
+    err_out = np.rad2deg((result.inv() * target).magnitude())[edge]
+    assert np.median(err_raw) == pytest.approx(45.0, abs=0.5)  # raw drift
+    assert np.median(err_out) < 8
+    assert err_out.max() < 15
+
+
+def test_bvh_filter_rotation_drift_pinned_with_filter():
+    """BVH pipeline is unchanged by the quaternion fix: values generated on main 458adec (with active filter)."""
+    n, fs = 600, 60.0
+    t = np.arange(n) / fs
+    parts = ["Hips", "Spine"]
+    cols = pd.MultiIndex.from_product([parts, ["rot"], list("yxz")], names=["body_part", "channel", "axis"])
+    vals = []
+    for i, _ in enumerate(parts):
+        vals += [
+            30 * np.sin(2 * np.pi * 0.4 * t + i) + t * 3,
+            20 * np.sin(2 * np.pi * 0.6 * t + 0.5 * i),
+            15 * np.sin(2 * np.pi * 0.9 * t) + 0.5 * t * (i + 1),
+        ]
+    data = pd.DataFrame(np.array(vals).T, columns=cols, index=t)
+    proc = BvhProcessor.__new__(BvhProcessor)
+    proc.sampling_rate = fs
+    bvh = BvhData.__new__(BvhData)
+    bvh.data = data.copy()
+    proc.data_dict = {"raw": bvh}
+    out = proc.filter_rotation_drift("raw", [{"N": 1, "Wn": 0.01}]).data
+    expected = BVH_EXPECTED_WITH_FILTER
+    np.testing.assert_allclose(out.iloc[[0, 100, 300, 599]].to_numpy(), expected, atol=1e-5)
