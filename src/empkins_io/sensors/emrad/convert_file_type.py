@@ -5,7 +5,8 @@ import os
 import sqlite3
 import warnings
 from pathlib import Path
-from struct import error as StructError, unpack
+from struct import error as StructError
+from struct import unpack
 from tempfile import NamedTemporaryFile
 
 import h5py
