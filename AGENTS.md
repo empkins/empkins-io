@@ -17,7 +17,8 @@ here can break empkins-macro and downstream analyses. OpenVida must never become
   ask first. In the main checkout, edit `pyproject.toml` (or use `uv add`), run `uv lock`, and run
   `uv sync --locked --all-extras --group dev`. In a worktree, see below.
 - The `notebooks` and `typing` groups are optional; preserve them by including their respective `--group` flags
-  when syncing an environment that uses them.
+  when syncing an environment that uses them. For dependency overlay tasks, set `UV_DEPS_SYNC_ARGS` as described
+  below.
 - Do not run `uv lock --upgrade` or bump dependency bounds unless the task asks for it.
 
 ### Git worktrees
@@ -52,9 +53,14 @@ export UV_PROJECT_ENVIRONMENT="$(dirname "$(git rev-parse --path-format=absolute
   (colon-separated), and run `direnv allow`. `.envrc` is git-ignored; `UV_NO_SYNC=1` preserves the editable overlays.
 - `uv run --no-sync poe deps_local` syncs to the lock and overlays already installed packages with the local editable
   checkouts listed in `UV_LOCAL_EDITABLES`.
-- `uv run --no-sync poe deps_remote` restores the locked remote dependencies with all extras and the `dev` group.
-- `uv run --no-sync poe deps_status` reports versions, sources, git state and requirement compatibility. With
-  `PYTHONPATH` set, the imported package may differ from the installed distribution listed in the status.
+- `uv run --no-sync poe deps_remote` restores the locked remote dependencies. Both sync tasks default to
+  `--all-extras --group dev` and drop the `notebooks` and `typing` groups. To preserve other groups, set
+  `UV_DEPS_SYNC_ARGS` to the complete argument list before running either task, for example
+  `export UV_DEPS_SYNC_ARGS="--all-extras --group dev --group notebooks --group typing"`. The override replaces
+  the default arguments; the tasks always supply `--locked` themselves.
+- `uv run --no-sync poe deps_status` reports versions and sources, plus git state and requirement compatibility
+  for local editable installs. With `PYTHONPATH` set, the imported package may differ from the installed
+  distribution listed in the status.
 - Never run `deps_local` or `deps_remote` inside a worktree: they sync the main environment. Do not bypass the guard.
 
 ## Commands
@@ -83,8 +89,10 @@ Before finishing a task, run the relevant tests and `poe ci_check`, and report w
   the fix. For changes intended to preserve results, commit a reference generator, run it on main and compare
   results with the changed code using a tolerance appropriate for macOS/Linux floating-point differences.
 - Quantify any numerical or scientific result change with a small reproducible before/after example, pin the new
-  results in tests, record the change in `CHANGELOG.md`, and explicitly flag it to the user.
-- Record user-facing changes under 'Unreleased' in CHANGELOG.md.
+  results in tests, and explicitly flag the change to the user.
+- Record user-facing changes and changes to numerical or scientific results under "Unreleased" in `CHANGELOG.md`.
+  Until `CHANGELOG.md` exists on main (introduced by PR #26), do not create it; put the pending changelog entry
+  in the PR description or report instead.
 
 ## Handoff between agents
 
@@ -116,7 +124,7 @@ Every change goes through one of three lanes. When in doubt, take the stricter l
   `gh pr create --draft`; the PR description lists what changed and why, tests run with results, and open questions.
 - This is a public GitHub repository (`empkins/empkins-io`). PRs, issues, commits, and test data must contain no
   participant data, internal study results, or unpublished paper names. Use synthetic data for new tests.
-- Never merge PRs, mark them ready for review, force-push to shared branches, or delete remote branches.
+- Never merge PRs, mark them ready for review, force-push, or delete remote branches.
 - Never commit generated files (`coverage.xml`, `.coverage`, `htmlcov`, `build`, `dist`, `sdist`, `.ipynb_checkpoints`)
   or `HANDOFF.md`.
 - Stage explicit paths instead of using `git add -A`; check `git show --stat` before pushing.
