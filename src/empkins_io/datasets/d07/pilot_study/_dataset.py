@@ -185,7 +185,6 @@ class D07PilotStudyDataset(Dataset):
     def nilspod_session(self) -> pd.DataFrame:
         participant = self.index["participant"][0]
         if self.is_single(None) or len(self.index["phase"].unique()) == len(self.PHASES):
-
             condition = self.index["condition"].unique()
             phase = self.index["phase"].unique()
 

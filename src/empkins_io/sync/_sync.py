@@ -109,7 +109,7 @@ class SyncedDataset:
             index_resample = pd.date_range(
                 start=dataset["data"].index[0],
                 periods=len(data_resample),
-                freq=f"{1/fs_out*1000}ms",
+                freq=f"{1 / fs_out * 1000}ms",
                 tz=dataset["data"].index.tz,
             )
             index_resample.name = dataset["data"].index.name

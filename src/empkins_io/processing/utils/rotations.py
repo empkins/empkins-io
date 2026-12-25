@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_has_column_multiindex
-from scipy.spatial.transform.rotation import Rotation
+from scipy.spatial.transform import Rotation
 
 
 def euler_to_quat_hierarchical(

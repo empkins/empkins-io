@@ -1,6 +1,16 @@
 line-length = 120
 target-version = "py310"
 
+exclude = [
+    "doc/sphinxext/*.py",
+    "doc/build/*.py",
+    "doc/temp/*.py",
+    ".eggs/*.py",
+    "example_data",
+    "examples"
+]
+
+[lint]
 select = [
     # pyflakes
     "F",
@@ -57,7 +67,9 @@ select = [
     "TRY",
     # flake8-use-pathlib
     "PTH",
-    "RUF"
+    "RUF",
+    # numpy 2 compatibility
+    "NPY201"
 ]
 
 ignore = [
@@ -83,32 +95,23 @@ ignore = [
     # Avoid specifying long messages outside the exception class
     "TRY003",
     # Use type-checking block
-    "TCH001",
-    "TCH002",
-    "TCH003",
+    "TC001",
+    "TC002",
+    "TC003",
     # .pivot_table is preferred to .pivot or .unstack; provides same functionality
     "PD010",
     # df as varaible name
-    "PD901",
     # melt over stack
     "PD013"
 ]
 
-exclude = [
-    "doc/sphinxext/*.py",
-    "doc/build/*.py",
-    "doc/temp/*.py",
-    ".eggs/*.py",
-    "example_data",
-    "examples"
-]
 
-[pylint]
+[lint.pylint]
 max-args = 10
 
-[pydocstyle]
+[lint.pydocstyle]
 convention = "numpy"
 
-[pyupgrade]
+[lint.pyupgrade]
 # Preserve types, even if a file imports `from __future__ import annotations`.
 keep-runtime-typing = true

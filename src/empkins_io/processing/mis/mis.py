@@ -44,7 +44,7 @@ class MISProcessor:
 
         See Also
         --------
-        :obj:`~biopsykit.utils.datatype_helper.RPeakDataFrame`
+        :obj:`~biopsykit.utils.dtypes.RPeakDataFrame`
             dictionary format
 
         """
@@ -54,7 +54,7 @@ class MISProcessor:
 
         See Also
         --------
-        :obj:`~biopsykit.utils.datatype_helper.HeartRatePhaseDict`
+        :obj:`~biopsykit.utils.dtypes.HeartRatePhaseDict`
             dictionary format
 
         """

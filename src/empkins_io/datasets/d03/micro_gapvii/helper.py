@@ -15,9 +15,9 @@ from empkins_io.datasets.d03.micro_gapvii._custom_synced_session import (
 from empkins_io.sensors.emrad import EmradDataset
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import (
-    NilsPodDataLoadException,
-    NilsPodDataNotFoundException,
-    SamplingRateMismatchException,
+    NilsPodDataLoadError,
+    NilsPodDataNotFoundError,
+    SamplingRateMismatchError,
 )
 from nilspodlib.exceptions import (
     InvalidInputFileError,
@@ -53,7 +53,7 @@ def _load_biopac_data(
     # check if biopac sampling rate is the same for each channel
     sampling_rates = set(fs.values())
     if len(sampling_rates) > 1:
-        raise SamplingRateMismatchException(
+        raise SamplingRateMismatchError(
             f"Biopac sampling rates are not the same for every channel! Found sampling rates: {sampling_rates}"
         )
 
@@ -114,7 +114,7 @@ def _load_nilspod_session(base_path: path_t, participant_id: str, condition: str
     nilspod_files = sorted(data_path.glob("NilsPodX-*.bin"))
 
     if len(nilspod_files) == 0:
-        raise NilsPodDataNotFoundException("No NilsPod files found in directory!")
+        raise NilsPodDataNotFoundError("No NilsPod files found in directory!")
 
     try:
         session = CustomSyncedSession.from_folder_path(data_path)
@@ -129,7 +129,7 @@ def _load_nilspod_session(base_path: path_t, participant_id: str, condition: str
         InvalidInputFileError,
         KeyError,
     ) as e:
-        raise NilsPodDataLoadException("Cannot load NilsPod data!") from e
+        raise NilsPodDataLoadError("Cannot load NilsPod data!") from e
 
     _handle_counter_inconsistencies_session(session, handle_counter_inconsistency="ignore")
 

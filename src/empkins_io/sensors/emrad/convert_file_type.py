@@ -14,7 +14,6 @@ class EmradParser:
 
     def parse(self, data):
         try:
-
             data = np.reshape(unpack("<320i", data), (32, 10))
             return data
         except:

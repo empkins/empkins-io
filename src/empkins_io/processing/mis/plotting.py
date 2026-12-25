@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 from biopsykit.signals.ecg.plotting import hr_plot
-from biopsykit.utils.datatype_helper import HeartRateDataFrame, RPeakDataFrame
+from biopsykit.utils.dtypes import HeartRateDataFrame, RPeakDataFrame
 from fau_colors import colors_all
 from matplotlib.colors import to_rgb
 from matplotlib.legend_handler import HandlerTuple

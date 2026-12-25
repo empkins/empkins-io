@@ -3,6 +3,7 @@ from functools import cached_property, lru_cache
 from itertools import product
 from pathlib import Path
 from typing import ClassVar
+import warnings
 
 import pandas as pd
 from biopsykit.io.io import load_long_format_csv
@@ -19,7 +20,6 @@ from empkins_io.datasets.d03.micro_gapvii.helper import (
     _load_nilspod_session,
     _load_radar_data,
     _load_timelog,
-    _load_timelog_video,
     _time_convert_to_sec,
     compute_reference_heartbeats,
     compute_reference_pep,
@@ -505,7 +505,7 @@ class MicroBaseDataset(Dataset):
         raise ValueError("Timelog can only be accessed for a single participant and a single condition at once!")
 
     @property
-    def sample_times_saliva(self) -> Tuple[int]:
+    def sample_times_saliva(self) -> tuple[int, ...]:
         return self._sample_times_saliva
 
     @property
@@ -828,6 +828,8 @@ class MicroBaseDataset(Dataset):
         return self._validate_timelog_timestamps(timelog)
 
     def _get_timelog_video(self, participant_id: str, condition: str) -> pd.DataFrame:
+        from empkins_io.datasets.d03.micro_gapvii.helper import _load_timelog_video
+
         return _load_timelog_video(self.base_path, participant_id, condition)
 
     def _get_timelog(self, participant_id: str, condition: str, phase: str) -> pd.DataFrame:

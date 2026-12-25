@@ -45,6 +45,7 @@ def _load_nilspod_session(base_path: path_t, subject_id: str, condition: str) ->
     fs = session.info.sampling_rate_hz[0]
     return df, fs
 
+
 """def _load_nilspod_session(base_path: path_t, subject_id: str, condition: str) -> Tuple[pd.DataFrame, float]:
     data_path = _build_data_path(
         base_path.joinpath("data_per_subject"),
@@ -70,6 +71,7 @@ def _load_nilspod_session(base_path: path_t, subject_id: str, condition: str) ->
     fs = session.info.sampling_rate_hz[0]
     return df, fs
 """
+
 
 def _load_tsst_mocap_data(
     base_path: path_t, subject_id: str, condition: str, *, verbose: bool = True
@@ -145,7 +147,7 @@ def _get_times_for_mocap(
 
 
 def rearrange_hr_ensemble_data(
-    hr_ensemble: Dict[str, pd.DataFrame]
+    hr_ensemble: Dict[str, pd.DataFrame],
 ) -> Tuple[Dict[str, pd.DataFrame], Dict[str, Dict[str, int]]]:
     hr_ensemble = {
         cond: {key: val.xs(cond, level="condition", axis=1) for key, val in hr_ensemble.items()}
