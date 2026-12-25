@@ -278,121 +278,102 @@ class SyncedDataset:
 
         return df_resample
 
-    def align_and_cut_m_sequence(  # noqa: C901, PLR0912, PLR0915
+    def align_and_cut_m_sequence(
         self,
         primary: str,
         cut_to_shortest: bool | None = False,
         reset_time_axis: bool | None = False,
         sync_params: dict[str, Any] | None = None,
     ):
-        if sync_params is None:
-            sync_params = {}
+        """Align recordings of an m-sequence synchronization using cross-correlation lags in samples.
 
-        # assert that sampling rates are equal for all datasets
-        sampling_rates = {dataset["sampling_rate"] for dataset in self.datasets.values()}
-        if len(sampling_rates) != 1:
-            # check if there are resampled datasets
-            if all("sampling_rate_resampled" in dataset for dataset in self.datasets.values()):
-                sampling_rates = {dataset["sampling_rate_resampled"] for dataset in self.datasets.values()}
-            else:
-                raise ValueError(
-                    "Sampling rates of datasets are not equal. Please resample all datasets to a "
-                    "common sampling rate using `SyncedDataset.resample_datasets()`."
-                )
+        The sync channel of each secondary recording is cross-correlated with the sync channel of the primary
+        recording. The lag (in samples) follows the :func:`scipy.signal.correlation_lags` convention:
 
-        sync_params["sampling_rate"] = next(iter(sampling_rates))
-        sync_channel_primary = self.datasets[primary]["sync_channel"]
+        * ``lag > 0``: the primary recording runs *behind* the secondary recording, i.e., the sync pattern appears
+          ``lag`` samples later in the primary recording. The beginning of the primary recording is cut.
+        * ``lag < 0``: the primary recording runs *ahead* of the secondary recording. The beginning of the secondary
+          recording is cut.
 
-        fs = sync_params["sampling_rate"]
+        With multiple recordings, a common origin ``max(lags)`` (the primary has lag 0) is used and every recording is
+        cut at its start by ``origin - lag`` samples. No padding is applied and secondary recordings are not
+        shortened to the length of the primary recording (unless ``cut_to_shortest`` is set).
 
-        dict_data_pad = {}
-        dict_lags = {}
+        The input data is not modified. Sync channels are binarized only for estimating the lags; the aligned
+        recordings contain the raw sync channel.
 
-        data_primary = self.datasets[primary].get("data_resampled", self.datasets[primary].get("data"))
-        data_primary = data_primary.copy()
-        data_primary.loc[:, sync_channel_primary] = self._binarize_signal(data_primary[sync_channel_primary])
+        Parameters
+        ----------
+        primary : str
+            Name of the primary dataset.
+        cut_to_shortest : bool, optional
+            If True, cut all aligned recordings to the length of the shortest one. Default: ``False``
+        reset_time_axis : bool, optional
+            If True, shift the index of all recordings so that they start at the first index value of the aligned
+            primary recording. Default: ``False``
+        sync_params : dict, optional
+            Optional parameters. ``sync_region_samples`` (tuple of start and stop sample) restricts the region used
+            to estimate the lags.
 
-        for name, dataset in self.datasets.items():
-            if name == primary:
-                continue
+        Attributes
+        ----------
+        <name>_aligned_ : :class:`~pandas.DataFrame`
+            Aligned recording for each dataset ``name``. Results of previous calls are removed.
+        lags_samples_ : dict[str, int]
+            Lag in samples of each dataset relative to the primary dataset (primary: 0).
 
-            data_secondary = dataset.get("data_resampled", dataset.get("data"))
-            sync_channel_secondary = dataset["sync_channel"]
-            data_secondary.loc[:, sync_channel_secondary] = self._binarize_signal(
-                data_secondary[sync_channel_secondary]
-            )
+        Raises
+        ------
+        ValueError
+            If ``primary`` is unknown, recordings are empty, sampling rates differ, sync signals are constant or
+            non-finite, or the estimated lags leave no overlapping samples.
 
-            # zero-pad the shorter signal in the end. This is necessary for the cross-correlation
-            padlen_samples = len(data_secondary) - len(data_primary)
+        """
+        if primary not in self.datasets:
+            raise ValueError(f"Unknown primary dataset: {primary!r}")
+        # Invalidate old results even if validation or correlation subsequently fails.
+        for name in self.datasets:
+            if hasattr(self, f"{name}_aligned_"):
+                delattr(self, f"{name}_aligned_")
+        use_resampled = all("data_resampled" in item for item in self.datasets.values())
+        rates = {
+            item["sampling_rate_resampled" if use_resampled else "sampling_rate"] for item in self.datasets.values()
+        }
+        if len(rates) != 1:
+            raise ValueError("All recordings must have the same sampling rate; resample first")
+        fs = next(iter(rates))
+        records = {
+            name: item["data_resampled" if use_resampled else "data"].copy(deep=True)
+            for name, item in self.datasets.items()
+        }
+        if any(frame.empty for frame in records.values()):
+            raise ValueError("Cannot align empty recordings")
+        params = dict(sync_params or {})
+        begin, end = params.get("sync_region_samples", (0, None))
 
-            if padlen_samples > 0:
-                # the primary signal is shorter than the secondary signal => cut the secondary signal
-                data_secondary = data_secondary.iloc[:-padlen_samples]
-            else:
-                # the secondary signal is shorter than the primary signal => pad the secondary signal
-                data_secondary = self._pad_signal(data_secondary, -padlen_samples, start=False, fs=fs)
+        def sync_signal(name):
+            channel = self.datasets[name]["sync_channel"]
+            return self._binarize_signal(records[name][channel].iloc[begin:end]).to_numpy()
 
-            data_primary = data_primary.reset_index()
-            data_secondary = data_secondary.reset_index()
-
-            # cut to search region
-            sync_region_samples = sync_params.get("sync_region_samples", (0, len(data_primary)))
-            data_primary_search = data_primary.iloc[sync_region_samples[0] : sync_region_samples[1]]
-            data_secondary_search = data_secondary.iloc[sync_region_samples[0] : sync_region_samples[1]]
-
-            lag_samples = self._find_sync_cross_correlation(
-                data_primary_search[sync_channel_primary], data_secondary_search[sync_channel_secondary], fs
-            )
-            print(lag_samples)
-
-            dict_data_pad[name] = data_secondary
-            dict_lags[name] = lag_samples
-
-            data_primary = data_primary.set_index(data_primary.columns[0])
-
-        setattr(self, f"{primary}_aligned_", data_primary)
-
-        # align all the signals that are *behind* the primary signal by cutting the beginning
-        for name, data in dict_data_pad.items():
-            data_out = None
-            if dict_lags[name] < 0:
-                data_out = data.iloc[-dict_lags[name] :].reset_index(drop=True)
-
-            data_out = data.set_index(data.columns[0])
-            dict_data_pad[name] = data_out
-            setattr(self, f"{name}_aligned_", data_out)
-
-        # align all the signals that are *ahead* of the primary signal by cutting the beginning of all other signals
-        for name, _data in dict_data_pad.items():
-            if dict_lags[name] > 0:
-                # shift all the others to match this one
-                for name2, data2 in dict_data_pad.items():
-                    if name2 == name:
-                        continue
-                    data2_out = self._reset_and_shift(data2, dict_lags[name])
-
-                    setattr(self, f"{name2}_aligned_", data2_out)
-
-                # shift primary
-                data_primary = getattr(self, f"{primary}_aligned_")
-                data_primary = self._reset_and_shift(data_primary, dict_lags[name])
-                setattr(self, f"{primary}_aligned_", data_primary)
-
-        if reset_time_axis:
-            data_primary = getattr(self, f"{primary}_aligned_")
-            for name in self.datasets:
-                if name == primary:
-                    continue
-                data_aligned = getattr(self, f"{name}_aligned_")
-                data_aligned.index = data_aligned.index - data_aligned.index[0] + data_primary.index[0]
-                setattr(self, f"{name}_aligned_", data_aligned)
-
+        reference = sync_signal(primary)
+        lags = {primary: 0}
+        for name in records:
+            if name != primary:
+                lags[name] = self._find_sync_cross_correlation(reference, sync_signal(name), fs)
+        origin = max(lags.values())
+        aligned = {name: frame.iloc[origin - lags[name] :].copy() for name, frame in records.items()}
+        if any(frame.empty for frame in aligned.values()):
+            raise ValueError("Estimated lags leave no overlapping samples")
         if cut_to_shortest:
-            shortest_length = min(len(data) for name, data in self.datasets_aligned.items())
-            for name in self.datasets:
-                data_aligned = getattr(self, f"{name}_aligned_")
-                data_aligned = data_aligned.iloc[:shortest_length]
-                setattr(self, f"{name}_aligned_", data_aligned)
+            length = min(map(len, aligned.values()))
+            aligned = {name: frame.iloc[:length].copy() for name, frame in aligned.items()}
+        if reset_time_axis:
+            start = aligned[primary].index[0]
+            for frame in aligned.values():
+                frame.index = frame.index - frame.index[0] + start
+        for name, frame in aligned.items():
+            setattr(self, f"{name}_aligned_", frame)
+        self.lags_samples_ = lags
 
     def align_datasets(
         self, primary: str, cut_to_shortest: bool | None = False, reset_time_axis: bool | None = False
@@ -493,15 +474,18 @@ class SyncedDataset:
         secondary: np.ndarray | pd.DataFrame,
         fs: float,
     ) -> int:
-        # find the cross-correlation values and the index of the maximum cross-correlation
-        lag_values = np.arange((-len(primary) + 1) / fs, len(primary) / fs, 1 / fs)
+        """Estimate the signed lag (in samples) of ``primary`` relative to ``secondary``.
 
-        crosscorr = signal.correlate(primary, secondary)
-        max_crosscorr_idx = np.argmax(crosscorr)
-
-        # find the lag at the cross-correlation maximum (t-value) and the number of timesteps corresponding to this lag
-        lag_samples = int(round(lag_values[max_crosscorr_idx] * fs))
-        return lag_samples
+        A positive lag means the pattern appears later in ``primary`` than in ``secondary``.
+        """
+        primary, secondary = np.asarray(primary).ravel(), np.asarray(secondary).ravel()
+        if not len(primary) or not len(secondary) or not np.isfinite(primary).all() or not np.isfinite(secondary).all():
+            raise ValueError("Sync signals must be nonempty and finite")
+        if np.ptp(primary) == 0 or np.ptp(secondary) == 0:
+            raise ValueError("Cannot estimate a lag from a constant sync signal")
+        correlation = signal.correlate(primary - primary.mean(), secondary - secondary.mean())
+        lags = signal.correlation_lags(len(primary), len(secondary))
+        return int(lags[np.argmax(correlation)])
 
     def _check_valid_index(self, data: pd.DataFrame):
         index_type = next(iter({type(dataset["data"].index) for dataset in self.datasets.values()}))
