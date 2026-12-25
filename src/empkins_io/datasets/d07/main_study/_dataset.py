@@ -22,7 +22,7 @@ class D07MainStudyDataset(Dataset):
     use_cache: bool
     exclude_missing: bool
 
-    SUBSETS_NO_MOCAP: ClassVar[str] = []
+    SUBSETS_NO_MOCAP: ClassVar[Sequence[tuple[str, str, str]]] = []
 
     data_to_exclude: Sequence[str]
 
@@ -62,15 +62,20 @@ class D07MainStudyDataset(Dataset):
     def create_index(self) -> pd.DataFrame:
         p_ids = [
             subject_dir.name
-            for subject_dir in get_subject_dirs(self.base_path.joinpath("data_per_participant"), "VP_\\d+")
+            for subject_dir in get_subject_dirs(self._base_dir.joinpath("data_per_participant"), "VP_\\d+")
         ]
         index_cols = ["participant", "condition", "phase"]
         index = list(product(p_ids, self.CONDITIONS, self.PHASES))
 
         index = pd.DataFrame(index, columns=index_cols)
         index = index.set_index(index_cols)
-        index = index.drop(index=self.data_to_exclude).reset_index()
+        index = index.drop(index=self.data_to_exclude, errors="ignore").reset_index()
         return index
+
+    @property
+    def _base_dir(self) -> Path:
+        # converted on use (not in __init__) to keep the tpcp parameter `base_path` unmodified
+        return Path(self.base_path)
 
     def _find_data_to_exclude(self):
         data_to_exclude = []
@@ -87,7 +92,7 @@ class D07MainStudyDataset(Dataset):
         p_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         phases = self.index["phase"].unique()
-        file_path = self.base_path.joinpath(f"data_per_participant/{p_id}/timelogs/cleaned/D07_{p_id}_timelog.csv")
+        file_path = self._base_dir.joinpath(f"data_per_participant/{p_id}/timelogs/cleaned/D07_{p_id}_timelog.csv")
 
         data = load_atimelogger_file(file_path, handle_multiple="fix")
         data = data.rename(columns=self.PHASE_MAPPER, level="phase")
@@ -116,7 +121,7 @@ class D07MainStudyDataset(Dataset):
         condition = self.group_label.condition
         phase = self.group_label.phase
 
-        file_path = self.base_path.joinpath(f"data_per_participant/{p_id}/mocap/processed")
+        file_path = self._base_dir.joinpath(f"data_per_participant/{p_id}/mocap/processed")
         mocap_files = sorted(file_path.glob(f"D07_{p_id}_{condition.lower()}*.mvnx"))
 
         if len(mocap_files) == 1:
@@ -144,7 +149,7 @@ class D07MainStudyDataset(Dataset):
 
     @property
     def condition_order(self):
-        file_path = self.base_path.joinpath("metadata/condition_order.csv")
+        file_path = self._base_dir.joinpath("metadata/condition_order.csv")
         data = pd.read_csv(file_path, index_col=0)
 
         return data.reindex(self.index["participant"].unique())
