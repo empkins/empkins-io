@@ -5,6 +5,7 @@ import shutil
 import tarfile
 import tempfile
 import uuid
+import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -530,10 +531,18 @@ def extract_opendbm_data(
                 os.replace(backup, data_path)
             raise
         if had_old:
+            # the new data is already in place, so a failing cleanup must not fail the extraction
             if backup.is_symlink() or backup.is_file():
-                backup.unlink()
+                backup.unlink(missing_ok=True)
             else:
-                shutil.rmtree(backup)
+                shutil.rmtree(backup, ignore_errors=True)
+            if backup.exists() or backup.is_symlink():
+                warnings.warn(
+                    f"The new extraction was written to {data_path}, but the backup of the previous one could not "
+                    f"be removed completely: {backup}. Please delete it manually.",
+                    UserWarning,
+                    stacklevel=2,
+                )
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         if not parent_existed and not any(parent.iterdir()):

@@ -85,7 +85,7 @@ def test_extraction_without_data_filter_blocks_symlink_chain(tmp_path, archive_p
         info = tarfile.TarInfo("OpenDBM/s/l/escaped.txt")
         info.size = 4
         handle.addfile(info, io.BytesIO(b"data"))
-    with pytest.raises(tarfile.TarError):
+    with pytest.raises(tarfile.TarError, match="regular file"):
         extract_opendbm_data(tmp_path, "001", "condition")
     assert not list(tmp_path.rglob("escaped.txt"))
     assert not (target / "s").exists()
@@ -237,3 +237,31 @@ def test_overwrite_leaves_no_backup_behind(tmp_path, archive_paths):
     (target / "old.txt").write_text("old")
     extract_opendbm_data(tmp_path, "001", "condition", overwrite=True)
     assert [p.name for p in target.parent.iterdir()] == ["OpenDBM"]
+
+
+@pytest.mark.parametrize("with_data_filter", [True, False])
+def test_traversal_below_expected_top_level_entry_is_blocked(tmp_path, archive_paths, monkeypatch, with_data_filter):
+    # passes the layout check (top-level entry is OpenDBM), so the extraction itself has to stop it
+    if with_data_filter:
+        if not hasattr(tarfile, "data_filter"):
+            pytest.skip("tarfile extraction filters not available")
+    else:
+        monkeypatch.delattr(tarfile, "data_filter", raising=False)
+    archive, target = archive_paths
+    _write_archive(archive, {"OpenDBM/../../escaped.txt": b"data"})
+    with pytest.raises(tarfile.TarError):
+        extract_opendbm_data(tmp_path, "001", "condition")
+    assert not list(tmp_path.rglob("escaped.txt"))
+    assert not target.exists()
+
+
+def test_backup_cleanup_failure_only_warns(tmp_path, archive_paths, monkeypatch):
+    archive, target = archive_paths
+    _write_archive(archive, {"OpenDBM/new.txt": b"new"})
+    target.mkdir(parents=True)
+    (target / "old.txt").write_text("old")
+    monkeypatch.setattr("empkins_io.datasets.d03.macro_prestudy.helper.shutil.rmtree", lambda *a, **k: None)
+    with pytest.warns(UserWarning, match="backup"):
+        extract_opendbm_data(tmp_path, "001", "condition", overwrite=True)
+    assert (target / "new.txt").read_bytes() == b"new"
+    assert not (target / "old.txt").exists()
