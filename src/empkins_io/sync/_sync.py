@@ -61,7 +61,12 @@ class SyncedDataset:
         if sync_channel_name not in data.columns:
             raise ValidationError(f"Sync channel {sync_channel_name} not found in data columns.")
         # ensure that sampling_rate is a valid sampling rate
-        if not isinstance(sampling_rate, int | float) or sampling_rate <= 0:
+        if (
+            isinstance(sampling_rate, bool)
+            or not isinstance(sampling_rate, int | float)
+            or not np.isfinite(sampling_rate)
+            or sampling_rate <= 0
+        ):
             raise ValidationError(f"Sampling rate {sampling_rate} is not a valid sampling rate.")
 
         # check if index of the dataset has same type as the previously added datasets
