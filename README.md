@@ -23,8 +23,6 @@ Notebook tools are separate: `uv sync --group notebooks`, followed by
 `uv run poe register_ipykernel`. Runtime installations do not request BioPsyKit's Jupyter extra.
 
 To add a dependency, use `uv add <package>`; after metadata changes run `uv lock`.
-The supported BioPsyKit 0.13 series retains the legacy processor/validation APIs used here;
-a later BioPsyKit version requires a separate compatibility check.
 
 ## Optional backends
 
