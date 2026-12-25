@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_is_dtype
 from biopsykit.utils.time import get_time_from_date, timedelta_to_time
@@ -9,13 +8,22 @@ __all__ = ["cut_data_to_overlap"]
 def cut_data_to_overlap(
     reference: pd.DataFrame,
     target: pd.DataFrame,
+    ignore_date: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Cut target data and simultaneously collected reference data to overlapping regions according to their time axis.
 
-    .. note::
-        Both dataframes are expected to have an :class:`~pandas.DatetimeIndex` with absolute time information.
-        If the dataframes do not overlap, two empty dataframes will be returned.
+    Two modes are available:
 
+    * ``ignore_date=False`` (default): the *absolute* timestamps (date and time of day) of both indices are compared.
+      The overlap is ``[max(first timestamps), min(last timestamps)]``. Recordings on different days do not
+      overlap, and recordings that span midnight are handled correctly.
+    * ``ignore_date=True``: only the *time of day* is compared and the date is ignored (this was the behavior of
+      earlier versions). This is meant for devices with a wrong date setting. Recordings that span midnight are not
+      supported in this mode.
+
+    .. note::
+        Both dataframes are expected to have a :class:`~pandas.DatetimeIndex` with absolute time information.
+        If the dataframes do not overlap, two empty dataframes will be returned.
 
     Parameters
     ----------
@@ -23,6 +31,9 @@ def cut_data_to_overlap(
         dataframe with reference data
     target : :class:`~pandas.DataFrame`
         dataframe with target data, typically radar data
+    ignore_date : bool, optional
+        ``True`` to compare only the time of day and ignore the date, ``False`` to compare absolute timestamps.
+        Default: ``False``
 
     Returns
     -------
@@ -31,16 +42,31 @@ def cut_data_to_overlap(
     target : :class:`~pandas.DataFrame`
         aligned target cut to overlapping region
 
+    Raises
+    ------
+    ValueError
+        If only one of the two indices is timezone-aware
+
     """
     _assert_is_dtype(reference.index, pd.DatetimeIndex)
     _assert_is_dtype(target.index, pd.DatetimeIndex)
-    reference_time = timedelta_to_time(get_time_from_date(reference.index.to_series()))
-    target_time = timedelta_to_time(get_time_from_date(target.index.to_series()))
-    start_idx = np.max([target_time[0], reference_time[0]])
-    end_idx = np.min([target_time[-1], reference_time[-1]])
+    if (reference.index.tz is None) != (target.index.tz is None):
+        raise ValueError("Both indices must be timezone-aware or both timezone-naive")
+    if reference.empty or target.empty:
+        return reference.iloc[:0].copy(), target.iloc[:0].copy()
 
-    if start_idx > end_idx:
-        # no overlap
-        return pd.DataFrame(columns=reference.columns.copy()), pd.DataFrame(columns=target.columns.copy())
-    # extract overlapping regions
-    return reference.between_time(start_idx, end_idx), target.between_time(start_idx, end_idx)
+    if ignore_date:
+        reference_time = timedelta_to_time(get_time_from_date(reference.index.to_series()))
+        target_time = timedelta_to_time(get_time_from_date(target.index.to_series()))
+        start_idx = max(target_time.iloc[0], reference_time.iloc[0])
+        end_idx = min(target_time.iloc[-1], reference_time.iloc[-1])
+        if start_idx > end_idx:
+            return reference.iloc[:0].copy(), target.iloc[:0].copy()
+        return reference.between_time(start_idx, end_idx).copy(), target.between_time(start_idx, end_idx).copy()
+
+    start = max(reference.index.min(), target.index.min())
+    end = min(reference.index.max(), target.index.max())
+    return (
+        reference.loc[(reference.index >= start) & (reference.index <= end)].copy(),
+        target.loc[(target.index >= start) & (target.index <= end)].copy(),
+    )
