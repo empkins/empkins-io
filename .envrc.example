@@ -1,0 +1,4 @@
+# Copy to .envrc and run `direnv allow`. .envrc is git-ignored.
+# Local overlay of sibling checkouts as editable installs (see `poe deps_local`).
+export UV_NO_SYNC=1
+export UV_LOCAL_EDITABLES="$HOME/Documents/PhD/Code_Repositories/BioPsyKit/BioPsyKit:$HOME/Documents/PhD/Code_Repositories/EmpkinS/empkins-io:$HOME/Documents/PhD/Code_Repositories/EmpkinS/empkins-macro:$HOME/Documents/PhD/Code_Repositories/EmpkinS/openvida"

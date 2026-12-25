@@ -37,7 +37,7 @@ opencv = ["opencv-python>=4.8,<5"]
 psg = ["mne>=1.2,<2"]
 
 [dependency-groups]
-dev = ["pytest>=8,<10", "pytest-cov>=6,<8", "numpydoc>=1.8", "ruff>=0.9,<1", "poethepoet>=0.32,<1"]
+dev = ["pytest>=8,<10", "pytest-cov>=6,<8", "numpydoc>=1.8", "ruff>=0.9,<1", "poethepoet>=0.32,<1", "tomli>=2; python_version < '3.11'"]
 notebooks = ["ipykernel>=6", "ipympl>=0.9", "ipywidgets>=8"]
 typing = ["pandas-stubs>=2.1,<3"]
 
@@ -56,6 +56,9 @@ lint_strict = "ruff check src tests"
 format_check = "ruff format src tests --check"
 ci_check = ["lint", "format_check"]
 test = "pytest --cov=empkins_io --cov-report=xml"
+deps_remote = {script = "_tasks:task_deps_remote"}
+deps_local = {script = "_tasks:task_deps_local"}
+deps_status = {script = "_tasks:task_deps_status"}
 update_version = {script = "_tasks:task_update_version"}
 register_ipykernel = "python -m ipykernel install --user --name empkins-io --display-name empkins-io"
 remove_ipykernel = "jupyter kernelspec uninstall empkins-io"
