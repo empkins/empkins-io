@@ -24,4 +24,12 @@ jobs:
           uv venv /tmp/wheel-smoke --python ${{ matrix.python }}
           uv pip install --python /tmp/wheel-smoke/bin/python dist/*.whl
           cd /tmp
-          /tmp/wheel-smoke/bin/python -c "import empkins_io"
+          /tmp/wheel-smoke/bin/python -I - <<'PY'
+          import importlib
+          import pkgutil
+
+          import empkins_io
+
+          for module in pkgutil.walk_packages(empkins_io.__path__, "empkins_io."):
+              importlib.import_module(module.name)
+          PY
