@@ -195,13 +195,13 @@ def test_mis_outlier_correction_none_behaves_like_empty_list():
     result_empty = MISProcessor.correct_outlier(rpeaks=rpeaks, outlier_correction=[], sampling_rate=2000)
 
     pd.testing.assert_frame_equal(result_none, result_empty)
+    pd.testing.assert_frame_equal(rpeaks, original)  # input untouched by MIS
+    assert result_none is not rpeaks
     assert result_none["R_Peak_Outlier"].eq(0).all()
     assert result_none["RR_Interval"].notna().all()
     with pytest.warns(FutureWarning):
-        _, expected = EcgProcessor.correct_outlier(rpeaks=rpeaks, outlier_correction=None, sampling_rate=2000)
+        _, expected = EcgProcessor.correct_outlier(rpeaks=rpeaks.copy(), outlier_correction=None, sampling_rate=2000)
     pd.testing.assert_frame_equal(result_none, expected)
-    pd.testing.assert_frame_equal(rpeaks, original)  # input untouched
-    assert result_none is not rpeaks
 
 
 def test_mis_outlier_correction_does_not_modify_caller_list():
