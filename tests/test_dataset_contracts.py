@@ -58,9 +58,11 @@ def test_main_study_index_follows_params_at_construction(tmp_path, monkeypatch):
     (tmp_path / "data_per_participant" / "VP_01").mkdir(parents=True)
     dataset = D07MainStudyDataset(tmp_path)
     n_excluded = len(dataset)
-    # tpcp clones carry the current index as ``subset_index``; a fresh instance rebuilds it from the parameters
+    # the index is cached in ``subset_index`` (also carried over by clones); resetting it rebuilds the index
     assert len(D07MainStudyDataset(tmp_path, exclude_missing=False)) == n_excluded + 1
     assert len(dataset.clone()) == n_excluded
+    dataset.set_params(exclude_missing=False, subset_index=None)
+    assert len(dataset) == n_excluded + 1
 
 
 def test_pilot_subset_and_clone_keep_index_selection(tmp_path):
@@ -102,9 +104,37 @@ def test_video_timelog_not_implemented_names_expected_file(tmp_path):
     assert "real data" in str(exc.value)
 
 
-def test_micro_prestudy_helper_uses_concat():
-    import inspect
+def test_fix_stop_time_returns_python_float():
+    from empkins_io.datasets.d03.macro_prestudy.helper import fix_stop_time
 
-    from empkins_io.datasets.d03.micro_prestudy import helper
+    diarization = pd.DataFrame(
+        {
+            "speaker": ["SPEAKER_00", "SPEAKER_01", "SPEAKER_00", "SPEAKER_01"],
+            "start": [0.0, 4.0, 5.0, 9.0],
+            "stop": [4.0, 5.0, 8.5, 10.0],
+            "length": [4.0, 1.0, 3.5, 1.0],
+        }
+    )
+    result = fix_stop_time(diarization)
+    assert isinstance(result, float)
+    assert result == 8.5
 
-    assert ".append(" not in inspect.getsource(helper.load_annotations)
+
+def test_load_annotations_clean_appends_final_segment(tmp_path):
+    from empkins_io.datasets.d03.micro_prestudy.helper import load_annotations
+
+    annotation_file = tmp_path / "annotations.csv"
+    pd.DataFrame(
+        {
+            "start_time": ["2020-01-01 10:00:10", "2020-01-01 10:00:30"],
+            "end_time": ["2020-01-01 10:00:20", "2020-01-01 10:00:40"],
+            "description": ["a", "b"],
+        }
+    ).to_csv(annotation_file, index=False)
+
+    result = load_annotations(annotation_file, artifact="clean")
+
+    assert result.reset_index(drop=True).to_dict("list") == {
+        "start_time": ["2020-01-01 00:00:00", "2020-01-01 10:00:20", "2020-01-01 10:00:40"],
+        "end_time": ["2020-01-01 10:00:10", "2020-01-01 10:00:30", "2020-01-01 23:59:59.999999"],
+    }

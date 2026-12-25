@@ -71,7 +71,11 @@ class D07PilotStudyDataset(Dataset):
 
     @property
     def data_to_exclude(self) -> Sequence[str]:
-        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``."""
+        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``.
+
+        The index is cached in ``subset_index``; use ``set_params(subset_index=None)`` or a new instance to
+        rebuild it.
+        """
         return self._find_data_to_exclude()
 
     def create_index(self) -> pd.DataFrame:

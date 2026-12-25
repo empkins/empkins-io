@@ -103,8 +103,12 @@ class MacroBaseDataset(Dataset):
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     @property
-    def data_to_exclude(self) -> Sequence[str]:
-        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``."""
+    def data_to_exclude(self) -> Sequence[str | tuple[str, ...]]:
+        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``.
+
+        The index is cached in ``subset_index``; use ``set_params(subset_index=None)`` or a new instance to
+        rebuild it.
+        """
         return self._find_data_to_exclude(self.exclude_complete_subjects_if_error)
 
     def create_index(self):
