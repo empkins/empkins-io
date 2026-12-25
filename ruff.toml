@@ -67,7 +67,9 @@ select = [
     "TRY",
     # flake8-use-pathlib
     "PTH",
-    "RUF"
+    "RUF",
+    # numpy 2 compatibility
+    "NPY201"
 ]
 
 ignore = [

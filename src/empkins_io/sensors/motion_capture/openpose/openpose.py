@@ -71,7 +71,7 @@ def get_df_from_json_dir(dir_jsons: path_t) -> pd.DataFrame:
             continue
         if len(op_output["people"]) > 1:
             # too many people in detected in frame
-            keypoints[:] = np.NaN
+            keypoints[:] = np.nan
             more_than_one_person = True
 
         # reformat keypoint array to shape (#keypoints, 3)
@@ -79,8 +79,8 @@ def get_df_from_json_dir(dir_jsons: path_t) -> pd.DataFrame:
 
         # eliminate values with 0 confidence
         x, y, c = np.hsplit(keypoints, 3)
-        x[c == 0] = np.NaN
-        y[c == 0] = np.NaN
+        x[c == 0] = np.nan
+        y[c == 0] = np.nan
         keypoint_dict = {"x": x.flatten(), "y": y.flatten(), "confidence": c.flatten()}
 
         # bring data into a useful dataframe format

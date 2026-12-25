@@ -51,7 +51,7 @@ addopts = "-ra"
 
 [tool.poe.tasks]
 format = "ruff format src tests"
-lint = "ruff check src tests --select E9,F63,F7,F82"
+lint = "ruff check src tests --select E9,F63,F7,F82,NPY201"
 lint_strict = "ruff check src tests"
 format_check = "ruff format src tests --check"
 ci_check = ["lint", "format_check"]
