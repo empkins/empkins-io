@@ -1,4 +1,3 @@
-from empkins_io.utils.exceptions import SyncDataNotFoundError, TimestampDataNotFoundError
 import json
 from collections.abc import Sequence
 from functools import cached_property, lru_cache
