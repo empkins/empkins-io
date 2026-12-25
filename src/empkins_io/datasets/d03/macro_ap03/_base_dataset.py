@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from itertools import product
 from typing import ClassVar
 from pathlib import Path
+from typing import TYPE_CHECKING
 import json
 
 from tpcp import Dataset
@@ -15,8 +16,9 @@ from biopsykit.io import load_atimelogger_file
 from empkins_io.sensors.motion_capture.motion_capture_formats import mvnx
 from functools import cached_property, lru_cache
 from empkins_io.datasets.d03.macro_ap03.helper import _load_mocap_data
-from openvida.data import VideoData
-from openvida.media import VideoClipCutter
+
+if TYPE_CHECKING:
+    from openvida.data import VideoData
 
 # _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 _cached_load_mocap_data = lru_cache(maxsize=4)(_load_mocap_data)
@@ -54,7 +56,7 @@ class MacroBaseDataset(Dataset):
         use_phases: bool = False,
         include_prep: bool = False,
         exclude_complete_subjects_if_error: bool = True,
-        exclude_irregular_mocap_data = True,
+        exclude_irregular_mocap_data=True,
         exclude_without_mocap: bool = True,
         exclude_without_zebris: bool = True,
         exclude_skipped_numbers: bool = True,
@@ -98,13 +100,14 @@ class MacroBaseDataset(Dataset):
             index = list(product(subject_ids, self.CONDITIONS, phases))
         else:
             index_cols = ["participant", "condition"]
-            index = list(product(subject_ids,self.CONDITIONS))
+            index = list(product(subject_ids, self.CONDITIONS))
 
         index = pd.DataFrame(index, columns=index_cols)
         index = index.set_index(index_cols)
         index = index.drop(index=self.data_to_exclude, errors="ignore").reset_index()
 
         return index
+
     """def create_index(self):
         subject_ids = [
             subject_dir.name
@@ -185,7 +188,6 @@ class MacroBaseDataset(Dataset):
     def sample_times_bloodspot(self) -> Sequence[int]:
         return self._sample_times_bloodspot
 
-
     @property
     def participant_information(self) -> pd.DataFrame:
         overview = pd.read_csv(self.base_path.joinpath("overview_dataset.csv"))
@@ -196,12 +198,8 @@ class MacroBaseDataset(Dataset):
     def gender(self) -> str:
         overview = self.participant_information
         gender = overview["gender"]
-        gender = gender.replace({
-            "m": "male",
-            "w": "female"
-        })
+        gender = gender.replace({"m": "male", "w": "female"})
         return gender.tolist()
-
 
     @property
     def condition_order(self) -> pd.DataFrame:
@@ -236,6 +234,7 @@ class MacroBaseDataset(Dataset):
     def time(self) -> pd.DataFrame:
         overview = self.participant_information
         return overview["time"].tolist()
+
     @property
     def timelog(self) -> pd.DataFrame:
         participant = self.participant
@@ -244,13 +243,11 @@ class MacroBaseDataset(Dataset):
         data_path = self.base_path.joinpath(f"macro2_data/timelogs/cleaned")
         file_path = data_path.joinpath(f"{participant.lower()}_{condition}_timelog.csv")
         if not file_path.exists():
-            raise TimelogNotFoundError(
-                f"No time log data was found for {condition} condition of {participant}!"
-            )
+            raise TimelogNotFoundError(f"No time log data was found for {condition} condition of {participant}!")
         timelog = pd.read_csv(file_path)
 
         timelog = load_atimelogger_file(file_path, timezone="Europe/Berlin")
-        #timelog = load_atimelogger_file(file_path)
+        # timelog = load_atimelogger_file(file_path)
         # convert all column names of the multi-level column index to lower case
         timelog.columns = timelog.columns.set_levels([level.str.lower() for level in timelog.columns.levels])
 
@@ -258,7 +255,6 @@ class MacroBaseDataset(Dataset):
             phase = self.index["phase"][0] if self.is_single(None) else list(self.index["phase"])
             timelog = timelog[phase]
         return timelog
-
 
     @cached_property
     def get_mocap_data(self) -> pd.DataFrame:
@@ -275,7 +271,6 @@ class MacroBaseDataset(Dataset):
             timelog.columns = pd.MultiIndex.from_product([[phase], timelog.columns])
             times = _get_times_for_mocap(timelog, start, phase)
             times = times.loc[phase]
-
 
         else:
             times = _get_times_for_mocap(self.timelog, start, phase="total")
@@ -301,7 +296,7 @@ class MacroBaseDataset(Dataset):
         condition = self.group_label.condition
         phase = self.group_label.phase
 
-        folder_path = self.base_path.joinpath("macro2_data","zebris", "processed", p_id, condition, phase)
+        folder_path = self.base_path.joinpath("macro2_data", "zebris", "processed", p_id, condition, phase)
         try:
             zebris_dataset = ZebrisDataset.from_folder(folder_path)
             return zebris_dataset.data_as_df()
@@ -355,7 +350,7 @@ class MacroBaseDataset(Dataset):
         p_id = self.group_label.participant
         condition = self.group_label.condition
         phase = self.group_label.phase
-        folder_path = self.base_path.joinpath("macro2_data","zebris", "processed", p_id, condition, phase)
+        folder_path = self.base_path.joinpath("macro2_data", "zebris", "processed", p_id, condition, phase)
         try:
             zebris_dataset = ZebrisDataset.from_folder(folder_path)
             return zebris_dataset.aggregated_data
@@ -382,40 +377,51 @@ class MacroBaseDataset(Dataset):
                 f"No aggregated Zebris data found for participant {p_id}, condition {condition}, phase {phase}."
             ) from e
 """
+
     @property
     def body_video_path(self) -> Path:
         if not self.is_single(["participant", "condition"]):
-            raise ValueError("Body video path can only be accessed for a single recording of a single participant in the subset.")
+            raise ValueError(
+                "Body video path can only be accessed for a single recording of a single participant in the subset."
+            )
 
         path = self.base_path / "video" / "body" / "raw" / f"video_body_{self.participant}_{self.condition}.mp4"
         if not path.is_file():
-            raise FileNotFoundError(f"No body video found for participant {self.participant} with condition {self.condition}.")
-        
+            raise FileNotFoundError(
+                f"No body video found for participant {self.participant} with condition {self.condition}."
+            )
+
         return path
 
     @property
     def face_video_path(self) -> Path:
         raise NotImplementedError("Face video path property is not implemented yet.")
-    
+
     @property
     def phase_timelog_body(self) -> pd.DataFrame:
         if not self.is_single(["participant", "condition"]):
-            raise ValueError("Phase timelog can only be accessed for a single recording of a single participant in the subset.")
+            raise ValueError(
+                "Phase timelog can only be accessed for a single recording of a single participant in the subset."
+            )
 
         file_path = self.base_path / "timelogs" / "converted_body_labels_macro2.xlsx"
         if not file_path.is_file():
             raise TimelogNotFoundError(f"No phase timelog of the body videos exists at {file_path}.")
 
-        timelog = pd.read_excel(file_path, dtype={"start_talk": str, "end_talk": str, "start_math": str, "end_math": str})
+        timelog = pd.read_excel(
+            file_path, dtype={"start_talk": str, "end_talk": str, "start_math": str, "end_math": str}
+        )
         row = timelog[(timelog["subject"] == self.participant) & (timelog["condition"] == self.condition)]
 
         if self.use_phases:
             if not self.is_single(["participant", "condition", "phase"]):
-                raise ValueError("Phase timelog can only be accessed for a single recording of a single participant regarding a specific phase in the subset.")
+                raise ValueError(
+                    "Phase timelog can only be accessed for a single recording of a single participant regarding a specific phase in the subset."
+                )
 
             phases = [self.phase]
         else:
-            phases = ["talk","math"]
+            phases = ["talk", "math"]
 
         timestamps = {}
         for phase in phases:
@@ -423,16 +429,20 @@ class MacroBaseDataset(Dataset):
             timestamps[(phase, "end")] = row[f"end_{phase}"].iloc[0]
 
         timelog_df = pd.DataFrame([timestamps])
-        timelog_df.columns = pd.MultiIndex.from_tuples(timelog_df.columns,names=["phase", "start_end"])
+        timelog_df.columns = pd.MultiIndex.from_tuples(timelog_df.columns, names=["phase", "start_end"])
         timelog_df.index = ["time"]
 
         return timelog_df
 
     @property
-    def cut_body_video(self) -> VideoData:
+    def cut_body_video(self) -> "VideoData":
+        # openvida is an optional dependency that is not available on PyPI, so import it lazily
+        from openvida.data import VideoData
+        from openvida.media import VideoClipCutter
+
         if not self.is_single(["participant", "condition"]):
             raise ValueError("Body video cutting requires a single recording of a single participant in the subset.")
-        
+
         timelog = self.phase_timelog_body
         video_data = VideoData.from_file_path(self.body_video_path)
 
