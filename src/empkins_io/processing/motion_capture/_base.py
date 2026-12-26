@@ -56,9 +56,12 @@ class _BaseMotionCaptureProcessor(ABC):
         rot_data: pd.DataFrame,
         filter_params_list: Sequence[dict[str, Any]],
         to_euler: bool | None = True,
+        seq: str | None = None,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
-        # get rotation order sequence
-        seq = "".join(rot_data.columns.get_level_values("axis").unique())
+        # get rotation order sequence: explicitly passed or, if not specified, derived from the order of the
+        # euler angle columns
+        if seq is None:
+            seq = "".join(rot_data.columns.get_level_values("axis").unique())
         drift_data = None
 
         rot_data = euler_to_quat_hierarchical(data=rot_data, seq=seq)
