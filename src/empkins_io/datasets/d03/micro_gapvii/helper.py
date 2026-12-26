@@ -1,4 +1,5 @@
 import ast
+import warnings
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -26,10 +27,39 @@ from pandas import DataFrame
 from tpcp import Dataset
 
 
+# pauses which are part of a coarse phase, mapped to this parent phase
+_EXPECTED_NESTING = {"Pause_2": "Talk", "Pause_4": "Math"}
+
+
+# expected order of all phases, used for phases with equal start times (parent phases precede their nested pause)
+_PHASE_ORDER = [
+    "Prep",
+    "Pause_1",
+    "Talk",
+    "Talk_1",
+    "Pause_2",
+    "Talk_2",
+    "Pause_3",
+    "Math",
+    "Math_1",
+    "Pause_4",
+    "Math_2",
+    "Pause_5",
+]
+
+
 def _build_data_path(base_path: path_t, participant_id: str, condition: str) -> Path:
     data_path = base_path.joinpath(f"data_per_subject/{participant_id}/{condition}")
     assert data_path.exists()
     return data_path
+
+
+def _build_timelog_path(base_path: path_t, participant_id: str, condition: str) -> Path:
+    # does not require the folder to exist; loading a missing file raises a FileNotFoundError
+    return base_path.joinpath(
+        f"data_per_subject/{participant_id}/{condition}/timelog/processed/"
+        f"{participant_id}_{condition}_processed_timelog.csv"
+    )
 
 
 def _load_biopac_data(
@@ -79,22 +109,51 @@ def _load_timelog(
     phase: str,
     phases_fine: bool = False,
 ) -> pd.DataFrame:
-    timelog_dir_path = _build_data_path(base_path, participant_id=participant_id, condition=condition).joinpath(
-        "timelog/processed"
-    )
-    timelog_file_path = timelog_dir_path.joinpath(f"{participant_id}_{condition}_processed_timelog.csv")
+    timelog_file_path = _build_timelog_path(base_path, participant_id, condition)
     timelog = load_atimelogger_file(timelog_file_path, timezone="Europe/Berlin")
 
-    if not phases_fine:
-        timelog_coarse = timelog.drop("Talk_1", axis=1, level=0)
-        timelog_coarse = timelog_coarse.drop("Talk_2", axis=1, level=0)
-        timelog_coarse = timelog_coarse.drop("Math_1", axis=1, level=0)
-        timelog_coarse = timelog_coarse.drop("Math_2", axis=1, level=0)
-        if phase == "all":
-            return timelog_coarse
-        return timelog_coarse.iloc[:, timelog_coarse.columns.get_level_values(0) == phase]
-    timelog = timelog.iloc[:, timelog.columns.get_level_values(0) == phase]
-    return timelog
+    # a timelog does not necessarily contain the phases of the other granularity
+    other_phases = ["Talk", "Math"] if phases_fine else ["Talk_1", "Talk_2", "Math_1", "Math_2"]
+    timelog = timelog.drop(columns=other_phases, level=0, errors="ignore")
+
+    # check before selecting the phase, so that the warning also appears for a single phase
+    _warn_overlapping_phases(timelog)
+    if phase == "all":
+        return timelog
+    return timelog.iloc[:, timelog.columns.get_level_values(0) == phase]
+
+
+def _warn_overlapping_phases(timelog: pd.DataFrame) -> None:
+    """Warn if a phase ends after the start of the next phase (ordered by start time).
+
+    A pause lying fully within its parent phase (see ``_EXPECTED_NESTING``) is expected and skipped, so that the parent
+    phase is compared with the next phase which is not nested.
+    """
+    if timelog.columns.empty:
+        # nothing to compare; the missing phases are reported when they are needed for cutting
+        return
+    times = pd.DataFrame(
+        {key: pd.to_datetime(timelog.xs(key, axis=1, level="start_end").iloc[0], utc=True) for key in ["start", "end"]}
+    )
+    nested = [
+        pause
+        for pause, parent in _EXPECTED_NESTING.items()
+        if {pause, parent} <= set(times.index)
+        and times.loc[pause, "start"] >= times.loc[parent, "start"]
+        and times.loc[pause, "end"] <= times.loc[parent, "end"]
+    ]
+    times = times.drop(index=nested).dropna(subset="start")
+    # ties in the start time are resolved by the expected order (by name for unknown phases), not the file order
+    order = sorted(times.index, key=lambda p: (_PHASE_ORDER.index(p) if p in _PHASE_ORDER else len(_PHASE_ORDER), p))
+    times = times.loc[order].sort_values("start", kind="stable")
+    overlaps = times["end"] > times["start"].shift(-1)
+    messages = [
+        f"'{phase}' ends after the start of '{next_phase}'"
+        for phase, next_phase, overlap in zip(times.index, times.index[1:], overlaps)
+        if overlap
+    ]
+    if messages:
+        warnings.warn(f"Overlapping phases in timelog: {'; '.join(messages)}.", UserWarning, stacklevel=2)
 
 
 def _time_convert_to_sec(time: str) -> float:
