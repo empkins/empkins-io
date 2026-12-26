@@ -8,6 +8,8 @@ from tpcp import clone
 
 from empkins_io.datasets.d03.macro_ap01 import MacroBaseDataset as Macro1
 from empkins_io.datasets.d03.macro_ap03 import MacroBaseDataset as Macro3
+from empkins_io.datasets.d03.macro_prestudy import MacroPreStudyDataset
+from empkins_io.datasets.d03.micro_gapvii import MicroBaseDataset
 from empkins_io.datasets.d07.main_study import D07MainStudyDataset
 from empkins_io.datasets.d07.pilot_study import D07PilotStudyDataset
 
@@ -74,6 +76,27 @@ def test_pilot_subset_and_clone_keep_index_selection(tmp_path):
     pd.testing.assert_frame_equal(subset.index, subset.clone().index)
     assert set(subset.index.participant) == {"VP_01"}
     assert set(dataset.index.participant) == {"VP_01", "VP_02"}
+
+
+@pytest.mark.parametrize(
+    ("cls", "column", "subjects", "removed_parameters"),
+    [
+        (MacroPreStudyDataset, "subject", ["VP_02", "VP_03"], ["opendbm_suffix", "normalize_video_time"]),
+        (MicroBaseDataset, "participant", ["VP_001", "VP_002"], ["opendbm_suffix"]),
+    ],
+)
+def test_construct_clone_and_index(cls, column, subjects, removed_parameters, tmp_path):
+    for subject in subjects:
+        (tmp_path / "data_per_subject" / subject).mkdir(parents=True)
+
+    dataset = cls(tmp_path)
+    assert not set(removed_parameters) & set(dataset.get_params())
+    assert set(dataset.index[column]) == set(subjects)
+
+    subset = dataset.get_subset(**{column: [subjects[0]]})
+    cloned = subset.clone()
+    pd.testing.assert_frame_equal(cloned.index, subset.index)
+    assert set(cloned.index[column]) == {subjects[0]}
 
 
 def test_vrsr_cached_data_is_a_copy(tmp_path, monkeypatch):
