@@ -22,7 +22,6 @@ dependencies = [
     "tqdm>=4",
     "fau-colors>=1.1",
     "click>=8",
-    "statsmodels>=0.14,<1",
     "h5py>=3.8,<4",
     "resampy>=0.4.2,<0.5",
     "avro>=1.11.3,<2",
