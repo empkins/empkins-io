@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from functools import cached_property, lru_cache
+from functools import lru_cache
 from itertools import product
 from pathlib import Path
 from typing import ClassVar
@@ -255,7 +255,7 @@ class MicroBaseDataset(Dataset):
     def sampling_rate_icg(self) -> int:
         return self.SAMPLING_RATES_BIOPAC["icg"]
 
-    @cached_property
+    @property
     def biopac(self) -> pd.DataFrame:
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
@@ -512,7 +512,7 @@ class MicroBaseDataset(Dataset):
 
         raise ValueError("Radar data can only be accessed for a single participant and a single condition at once!")
 
-    @cached_property
+    @property
     def nilspod(self) -> pd.DataFrame:
         if self.is_single(None):
             participant_id = self.index["participant"][0]

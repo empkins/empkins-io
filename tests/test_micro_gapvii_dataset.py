@@ -400,3 +400,34 @@ def test_subset_properties_do_not_modify_the_dataset(tmp_path, name, expected):
     assert subset is not dataset
     assert sorted(subset.index["participant"].unique()) == expected
     pd.testing.assert_frame_equal(dataset.index, index)
+
+
+@pytest.mark.parametrize("device", ["biopac", "nilspod"])
+def test_data_follows_set_params(base_path, tmp_path_factory, device):
+    other_path = tmp_path_factory.mktemp("other")
+    shifted = {phase: (start + 5, end + 5) for phase, (start, end) in _default_times().items()}
+    _write_timelog(other_path, "VP_001", "tsst", shifted)
+    dataset = _all_phases(base_path)
+    index = dataset.index
+    assert _range(getattr(dataset, device)) == _expected_range(0, 9 * 70 + 60)
+
+    dataset.set_params(subset_index=index[index["phase"] == "Pause_1"].reset_index(drop=True))
+    assert _range(getattr(dataset, device)) == _expected_range(*_default_times()["Pause_1"])
+
+    dataset.set_params(base_path=other_path)
+    assert _range(getattr(dataset, device)) == _expected_range(*shifted["Pause_1"])
+
+    dataset.set_params(subset_index=index.iloc[:2].reset_index(drop=True))
+    with pytest.raises(ValueError, match="all phases or one specific phase"):
+        getattr(dataset, device)
+
+
+def test_biopac_follows_only_labeled(base_path):
+    dataset = _all_phases(base_path)
+    assert isinstance(dataset.biopac, pd.DataFrame)
+
+    dataset.set_params(only_labeled=True)
+    assert list(dataset.biopac) == MicroBaseDataset.PHASES_COARSE
+
+    dataset.set_params(only_labeled=False)
+    assert _range(dataset.biopac) == _expected_range(0, 9 * 70 + 60)
