@@ -115,16 +115,29 @@ def test_vrsr_cached_data_is_a_copy(tmp_path, monkeypatch):
 
 
 def test_micro_gapvii_helper_importable():
-    module = importlib.import_module("empkins_io.datasets.d03.micro_gapvii.helper")
-    assert callable(module._load_timelog_video)
+    importlib.import_module("empkins_io.datasets.d03.micro_gapvii.helper")
 
 
-def test_video_timelog_not_implemented_names_expected_file(tmp_path):
-    from empkins_io.datasets.d03.micro_gapvii.helper import _load_timelog_video
+def test_micro_gapvii_timelog_video_reads_labels(tmp_path):
+    (tmp_path / "data_per_subject" / "VP_001").mkdir(parents=True)
+    labels_path = tmp_path / "data_tabular" / "_extras" / "raw" / "video_labels.xlsx"
+    labels_path.parent.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "subject": ["VP_001", "VP_001"],
+            "condition": ["tsst", "ftsst"],
+            "start": ["01:30", "02:00"],
+            "end": [None, "10:05"],
+            "Notes": ["synthetic", None],
+        }
+    ).to_excel(labels_path, index=False)
 
-    with pytest.raises(NotImplementedError, match=r"timelog/cleaned/001_cond_cleaned_timelog_video\.json") as exc:
-        _load_timelog_video(tmp_path, "001", "cond")
-    assert "real data" in str(exc.value)
+    dataset = MicroBaseDataset(tmp_path)
+    result = dataset.get_subset(participant=["VP_001"], condition=["tsst"]).timelog_video
+
+    pd.testing.assert_series_equal(result, pd.Series({"start": 90.0, "end": float("nan")}), check_names=False)
+    with pytest.raises(ValueError, match="single participant and a single condition"):
+        _ = dataset.timelog_video
 
 
 def test_fix_stop_time_returns_python_float():

@@ -474,19 +474,6 @@ class MicroBaseDataset(Dataset):
         )
 
     @property
-    def timelog_video(self) -> pd.DataFrame:
-        if self.is_single(["subject", "condition"]):
-            if not self._all_phases_selected():
-                raise ValueError("Timelog can only be accessed for all phases or one specific phase!")
-
-            participant_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            return self._get_timelog_video(participant_id, condition)
-
-        # TODO allow for multiple participants and conditions in the future (return as concatenated dataframe)
-        raise ValueError("Timelog can only be accessed for a single participant and a single condition at once!")
-
-    @property
     def sample_times_saliva(self) -> tuple[int, ...]:
         return self._sample_times_saliva
 
@@ -585,7 +572,7 @@ class MicroBaseDataset(Dataset):
 
     @property
     def timelog_video(self):
-        if self.is_single(["subject", "condition"]):
+        if self.is_single(["participant", "condition"]):
             timelog_all = pd.read_excel(self.data_tabular_path.joinpath("_extras/raw/video_labels.xlsx"))
             timelog_all = timelog_all.set_index(["subject", "condition"])
             timelog_all = timelog_all.drop(columns="Notes")
@@ -808,11 +795,6 @@ class MicroBaseDataset(Dataset):
     def _get_timelog(self, participant_id: str, condition: str, phase: str) -> pd.DataFrame:
         timelog = _load_timelog(self.base_path, participant_id, condition, phase, self.phase_fine)
         return self._validate_timelog_timestamps(timelog)
-
-    def _get_timelog_video(self, participant_id: str, condition: str) -> pd.DataFrame:
-        from empkins_io.datasets.d03.micro_gapvii.helper import _load_timelog_video
-
-        return _load_timelog_video(self.base_path, participant_id, condition)
 
     def _get_timelog(self, participant_id: str, condition: str, phase: str) -> pd.DataFrame:
         return _load_timelog(self.base_path, participant_id, condition, phase, self.phase_fine)
