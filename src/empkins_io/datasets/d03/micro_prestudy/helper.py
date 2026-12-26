@@ -318,11 +318,8 @@ def load_annotations(annotation_file: path_t, artifact: str_t | None = None) -> 
             annot_data["start_time_shifted"] = annot_data["end_time"].shift(1, fill_value=f"{date} {time.min}")
             annot_data["end_time"] = annot_data["start_time"]
             annot_data["start_time"] = annot_data["start_time_shifted"]
-            annot_data = (
-                annot_data[["start_time", "end_time"]]
-                .append(pd.DataFrame([[last_end, f"{date} {time.max}"]], columns=["start_time", "end_time"]))
-                .reset_index(drop=True)
-            )
+            last_interval = pd.DataFrame([[last_end, f"{date} {time.max}"]], columns=["start_time", "end_time"])
+            annot_data = pd.concat([annot_data[["start_time", "end_time"]], last_interval], ignore_index=True)
             annot_data = annot_data[annot_data["start_time"] != annot_data["end_time"]]
             return annot_data
         if artifact == "all":
