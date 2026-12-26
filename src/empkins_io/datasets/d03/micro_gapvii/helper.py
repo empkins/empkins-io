@@ -124,6 +124,9 @@ def _warn_overlapping_phases(timelog: pd.DataFrame) -> None:
     A pause lying fully within its parent phase (see ``_EXPECTED_NESTING``) is expected and skipped, so that the parent
     phase is compared with the next phase which is not nested.
     """
+    if timelog.columns.empty:
+        # nothing to compare; the missing phases are reported when they are needed for cutting
+        return
     times = pd.DataFrame(
         {key: pd.to_datetime(timelog.xs(key, axis=1, level="start_end").iloc[0], utc=True) for key in ["start", "end"]}
     )

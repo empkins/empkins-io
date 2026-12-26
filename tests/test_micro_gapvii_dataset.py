@@ -655,3 +655,14 @@ def test_labels_of_all_phases(base_path):
     assert len(subset.labeling_borders) == 2 * len(MicroBaseDataset.PHASES_COARSE)
     labels = subset.reference_labels_ecg
     assert list(labels.index.get_level_values("phase").unique()) == MicroBaseDataset.PHASES_COARSE
+
+
+@pytest.mark.parametrize(("phase_fine", "only_row"), [(False, "Talk_1"), (True, "Talk")])
+@pytest.mark.parametrize("device", DEVICES)
+@pytest.mark.parametrize("all_phases", [True, False])
+def test_timelog_without_phases_of_the_granularity(base_path, device, phase_fine, only_row, all_phases):
+    _write_timelog(base_path, "VP_001", "tsst", {only_row: _default_times()[only_row]})
+    kwargs = {"phase_fine": phase_fine}
+    subset = _all_phases(base_path, **kwargs) if all_phases else _single_phase(base_path, **kwargs)
+    with pytest.raises(ValueError, match="'Prep' is missing"):
+        getattr(subset, device)
