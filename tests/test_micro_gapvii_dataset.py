@@ -709,3 +709,34 @@ def test_reference_pep_single_phase(base_path):
         "pep_ms": [5, 6],
         "nan_reason": [None, None],
     }
+
+
+def _forbid_loading(monkeypatch):
+    def _fail(*args, **kwargs):
+        raise AssertionError("nothing must be loaded")
+
+    for names in FAKE_LOADERS:
+        for name in names:
+            monkeypatch.setattr(micro_module, name, _fail)
+    monkeypatch.setattr(micro_module, "load_labeling_borders", _fail)
+    monkeypatch.setattr(micro_module, "compute_reference_pep", _fail)
+    monkeypatch.setattr(micro_module.pd, "read_csv", _fail)
+
+
+@pytest.mark.parametrize("name", ["biopac", "reference_pep"])
+def test_duplicated_rows_are_not_a_single_phase(base_path, monkeypatch, name):
+    subset = MicroBaseDataset(base_path, only_labeled=True)[[0, 0]]
+    assert len(subset.index) == 2
+    _forbid_loading(monkeypatch)
+    with pytest.raises(ValueError, match="only available per phase"):
+        getattr(subset, name)
+
+
+@pytest.mark.parametrize("name", ["biopac", "reference_pep"])
+@pytest.mark.parametrize(("phase_fine", "phase"), [(False, "Talk"), (True, "Talk_1")])
+def test_phase_of_the_other_granularity_raises(base_path, monkeypatch, name, phase_fine, phase):
+    subset = _single_phase(base_path, phase, phase_fine=phase_fine, only_labeled=True)
+    subset.set_params(phase_fine=not phase_fine)
+    _forbid_loading(monkeypatch)
+    with pytest.raises(ValueError, match=rf"'{phase}' is not .*set_params\(subset_index=None\)"):
+        getattr(subset, name)

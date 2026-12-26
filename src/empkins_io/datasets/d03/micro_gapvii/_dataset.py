@@ -734,10 +734,17 @@ class MicroBaseDataset(Dataset):
         return file_overview
 
     def _assert_single_phase(self, data_name: str) -> None:
-        if not self.is_single(None):
+        # count the rows, as "is_single" treats duplicated rows as one
+        if len(self.index) != 1:
             raise ValueError(
                 f"{data_name} is only available per phase, i.e. for a single participant, condition, and phase. "
                 'Iterate over the phases, e.g. `for subset in dataset.groupby(["participant", "condition", "phase"])`.'
+            )
+        phase = self.index["phase"].iloc[0]
+        if phase not in (self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE):
+            raise ValueError(
+                f"{data_name} cannot be accessed, as '{phase}' is not a phase with phase_fine={self.phase_fine}. "
+                "Rebuild the index with `set_params(subset_index=None)`."
             )
 
     def _get_biopac_data(
