@@ -512,3 +512,24 @@ def test_unrelated_incomplete_phases_are_accepted(base_path, device, phase, expe
     _write_timelog(base_path, "VP_001", "tsst", times)
     subset = _all_phases(base_path) if phase is None else _single_phase(base_path, phase)
     assert _range(getattr(subset, device)) == _expected_range(*expected)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        # a phase without duration which starts together with the following phase
+        ({"Prep": (70, 70)}, None),
+        # pause starting together with its parent phase, but ending after it
+        ({"Pause_2": (140, 345)}, "'Talk' ends after the start of 'Pause_2'"),
+        ({"Pause_4": (420, 625)}, "'Math' ends after the start of 'Pause_4'"),
+    ],
+)
+def test_overlap_check_does_not_depend_on_row_order(base_path, changes, message):
+    times = {**_default_times(), **changes}
+    for rows in (list(times.items()), list(times.items())[::-1]):
+        _write_timelog(base_path, "VP_001", "tsst", dict(rows))
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            _ = _all_phases(base_path).timelog
+        expected = [] if message is None else [f"Overlapping phases in timelog: {message}."]
+        assert [str(w.message) for w in record if w.category is UserWarning] == expected

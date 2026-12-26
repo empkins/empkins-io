@@ -31,6 +31,23 @@ from tpcp import Dataset
 _EXPECTED_NESTING = {"Pause_2": "Talk", "Pause_4": "Math"}
 
 
+# expected order of all phases, used for phases with equal start times (parent phases precede their nested pause)
+_PHASE_ORDER = [
+    "Prep",
+    "Pause_1",
+    "Talk",
+    "Talk_1",
+    "Pause_2",
+    "Talk_2",
+    "Pause_3",
+    "Math",
+    "Math_1",
+    "Pause_4",
+    "Math_2",
+    "Pause_5",
+]
+
+
 def _build_data_path(base_path: path_t, participant_id: str, condition: str) -> Path:
     data_path = base_path.joinpath(f"data_per_subject/{participant_id}/{condition}")
     assert data_path.exists()
@@ -117,7 +134,10 @@ def _warn_overlapping_phases(timelog: pd.DataFrame) -> None:
         and times.loc[pause, "start"] >= times.loc[parent, "start"]
         and times.loc[pause, "end"] <= times.loc[parent, "end"]
     ]
-    times = times.drop(index=nested).dropna(subset="start").sort_values("start", kind="stable")
+    times = times.drop(index=nested).dropna(subset="start")
+    # ties in the start time are resolved by the expected order (by name for unknown phases), not the file order
+    order = sorted(times.index, key=lambda p: (_PHASE_ORDER.index(p) if p in _PHASE_ORDER else len(_PHASE_ORDER), p))
+    times = times.loc[order].sort_values("start", kind="stable")
     overlaps = times["end"] > times["start"].shift(-1)
     messages = [
         f"'{phase}' ends after the start of '{next_phase}'"
