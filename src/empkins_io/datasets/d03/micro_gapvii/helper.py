@@ -1,4 +1,5 @@
 import ast
+import warnings
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -89,12 +90,31 @@ def _load_timelog(
         timelog_coarse = timelog.drop("Talk_1", axis=1, level=0)
         timelog_coarse = timelog_coarse.drop("Talk_2", axis=1, level=0)
         timelog_coarse = timelog_coarse.drop("Math_1", axis=1, level=0)
-        timelog_coarse = timelog_coarse.drop("Math_2", axis=1, level=0)
-        if phase == "all":
-            return timelog_coarse
-        return timelog_coarse.iloc[:, timelog_coarse.columns.get_level_values(0) == phase]
-    timelog = timelog.iloc[:, timelog.columns.get_level_values(0) == phase]
-    return timelog
+        timelog = timelog_coarse.drop("Math_2", axis=1, level=0)
+    else:
+        timelog = timelog.drop(columns=["Talk", "Math"], level=0, errors="ignore")
+
+    # check before selecting the phase, so that the warning also appears for a single phase
+    _warn_overlapping_phases(timelog)
+    if phase == "all":
+        return timelog
+    return timelog.iloc[:, timelog.columns.get_level_values(0) == phase]
+
+
+def _warn_overlapping_phases(timelog: pd.DataFrame) -> None:
+    """Warn if a phase ends after the start of the next phase (ordered by start time)."""
+    times = pd.DataFrame(
+        {key: pd.to_datetime(timelog.xs(key, axis=1, level="start_end").iloc[0], utc=True) for key in ["start", "end"]}
+    )
+    times = times.dropna(subset="start").sort_values("start", kind="stable")
+    overlaps = times["end"] > times["start"].shift(-1)
+    messages = [
+        f"'{phase}' ends after the start of '{next_phase}'"
+        for phase, next_phase, overlap in zip(times.index, times.index[1:], overlaps)
+        if overlap
+    ]
+    if messages:
+        warnings.warn(f"Overlapping phases in timelog: {'; '.join(messages)}.", UserWarning, stacklevel=2)
 
 
 def _time_convert_to_sec(time: str) -> float:
