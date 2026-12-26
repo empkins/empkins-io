@@ -617,3 +617,41 @@ def test_only_labeled_matches_base_branch(base_path, phase_fine, phase, expected
         data = {phase: data}
     result = {key: (value["ecg"].iloc[0], value["ecg"].iloc[-1], len(value)) for key, value in data.items()}
     assert result == expected
+
+
+# rows of the coarse index: VP_001 tsst 0-7, VP_001 ftsst 8-15, VP_002 tsst 16-23, VP_002 ftsst 24-31
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [0, 16],  # two participants
+        [0, 8],  # two conditions
+        list(range(16)),  # two conditions, all phases
+        [0, 1, 2, 3, 20, 21, 22, 23],  # two participants with complementary halves of the phases
+        [0, 1, 2, 3, 12, 13, 14, 15],  # two conditions with complementary halves of the phases
+    ],
+)
+@pytest.mark.parametrize("name", ["labeling_borders", "reference_labels_ecg", "reference_labels_icg"])
+def test_labels_require_one_participant_and_condition(base_path, name, rows):
+    # provide the files of the first selected recording, so that nothing but the selection check can fail
+    _write_all_reference_labels(base_path)
+    subset = MicroBaseDataset(base_path)[rows]
+    with pytest.raises(ValueError, match="single participant and a single condition"):
+        getattr(subset, name)
+
+
+def _write_all_reference_labels(base_path: Path) -> None:
+    _write_labels(base_path, "VP_001", "tsst")
+    path = base_path / "data_per_subject/VP_001/tsst/biopac/reference_labels"
+    for phase in MicroBaseDataset.PHASES_COARSE:
+        for channel in ("ecg", "icg"):
+            pd.DataFrame(
+                {"heartbeat_id": [0, 0], "channel": "heartbeat", "label": ["start", "end"], "sample_absolute": [6, 9]}
+            ).to_csv(path / f"VP_001_tsst_reference_labels_{phase.lower()}_{channel}.csv", index=False)
+
+
+def test_labels_of_all_phases(base_path):
+    _write_all_reference_labels(base_path)
+    subset = _all_phases(base_path)
+    assert len(subset.labeling_borders) == 2 * len(MicroBaseDataset.PHASES_COARSE)
+    labels = subset.reference_labels_ecg
+    assert list(labels.index.get_level_values("phase").unique()) == MicroBaseDataset.PHASES_COARSE

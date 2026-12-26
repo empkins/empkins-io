@@ -354,11 +354,11 @@ class MicroBaseDataset(Dataset):
 
     @property
     def labeling_borders(self) -> pd.DataFrame:
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Labeling borders can only be accessed for a single participant and a single condition.")
+
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
-
-        if not self.is_single("participant"):
-            raise ValueError("Labeling borders can only be accessed for a single participant.")
 
         file_path = self.base_path.joinpath(
             f"data_per_subject/{participant}/{condition}/biopac/reference_labels/{participant}_{condition}_labeling_borders.csv"
@@ -390,6 +390,9 @@ class MicroBaseDataset(Dataset):
         return reference_heartbeats
 
     def _load_reference_labels(self, channel: str) -> pd.DataFrame:
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Reference data can only be accessed for a single participant and a single condition.")
+
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
         phases = self.index["phase"]
