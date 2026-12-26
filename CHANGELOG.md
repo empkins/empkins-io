@@ -19,6 +19,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`cut_data_to_overlap` default:** `cut_data_to_overlap` now compares absolute timestamps by default (before: time of day only); recordings on different days or across midnight give different overlaps. Pass `ignore_date=True` to compare only the time of day (same as before for Europe/Berlin/CET data; see below and *Changed*). ([#24](https://github.com/empkins/empkins-io/pull/24))
 - **`cut_data_to_overlap(ignore_date=True)`:** the old path converted indices to Europe/Berlin first, giving empty or wrong results for other timezones (e.g. UTC/UTC: 0 rows before, correct overlap now) and raising on DST transitions for naive indices. Results for Europe/Berlin/CET data are unchanged. ([#24](https://github.com/empkins/empkins-io/pull/24))
 - **`upsample`:** the output grid and length change (e.g. 5 samples at 1 Hz, rate 10: 31 samples from 1.0 before, 41 samples from 0.0 now); `upsample_rate` is now per sample (see *Changed*). ([#24](https://github.com/empkins/empkins-io/pull/24))
+- **Micro GAPVII all-phase range:** with all phases selected, `MicroBaseDataset` Biopac, emRad and NilsPod data run from the start of `Prep` to the end of `Pause_5`. Example (synthetic fine phases, `Prep` at 0 s, recording from -60 to 750 s): Biopac returned the uncut -60–750 s (810001 samples) before, 0–690 s (690001 samples) now; emRad and NilsPod raised an error before. Single-phase cuts are unchanged. **Migration:** Biopac sample positions counted from the start of the recording shift. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- **Micro GAPVII ECG:** `MicroBaseDataset.ecg`, and with it `ecg_clean` and `heartbeats`, use the Biopac signal and need a single phase (before: `ecg` was the NilsPod chest signal). ([#28](https://github.com/empkins/empkins-io/pull/28))
+- **Micro GAPVII labeled data:** `only_labeled=True` with all phases returned wrongly positioned segments (synthetic 1 Hz example: `Pause_3` started 39 s before `Prep` instead of 371 s after it) and now raises `ValueError`. **Migration:** iterate over `dataset.groupby(["participant", "condition", "phase"])`. Single-phase results are unchanged. ([#28](https://github.com/empkins/empkins-io/pull/28))
+
+### Added
+
+- `MicroBaseDataset.ecg_nilspod` provides the NilsPod chest ECG; `sampling_rate_ecg` does not apply to it. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- `MicroBaseDataset` emits a `UserWarning` naming timelog phases that end after the next one starts (`Pause_2` within `Talk` and `Pause_4` within `Math` are expected and do not warn). ([#28](https://github.com/empkins/empkins-io/pull/28))
 
 ### Fixed
 
@@ -30,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `identify_test_subject` (D03 macro_prestudy helper) no longer emits a pandas `FutureWarning`. ([#23](https://github.com/empkins/empkins-io/pull/23))
 - `signal_align` shifts DataFrames along the time axis only and returns a Series for Series input. ([#24](https://github.com/empkins/empkins-io/pull/24))
 - `rotate_quat_hierarchical` returns correctly labeled data in the input column layout and works with `columns=None`. ([#25](https://github.com/empkins/empkins-io/pull/25))
+- `MicroBaseDataset` data access: index checks use the `participant` column and the `PHASES_FINE`/`PHASES_COARSE` attributes; `biopac` and `nilspod` follow `set_params`; editing returned Biopac, emRad or NilsPod data no longer changes the cache; `phase_fine=True` with all phases returns the fine timelog instead of an empty one; timelogs without the phases of the other granularity no longer raise `KeyError`. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- `MicroBaseDataset.timelog_path` returns the processed timelog that `timelog` reads. ([#28](https://github.com/empkins/empkins-io/pull/28))
 
 ### Changed
 
@@ -47,6 +57,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `rotate_quat` returns a `DataFrame` in the column layout of its input (before: `ndarray` in scipy `x,y,z,w` order). **Migration:** use `.to_numpy()` and select columns by label. ([#25](https://github.com/empkins/empkins-io/pull/25))
 - `CalcProcessor.filter_rotation_drift`: the quaternion columns of `rot_drift_data` are labeled `x,y,z,w` (see *Changed results*). **Migration:** access `rot_drift_data` columns by their new labels; code that used `"w"` for the first column must be updated. ([#25](https://github.com/empkins/empkins-io/pull/25))
 - `euler_to_quat` and `euler_to_quat_hierarchical` validate the Euler column labels against `seq` and raise `ValueError` on a different order or non-x/y/z labels (before: used by position). Sequences with a repeated axis (e.g. `"zxz"`) are still used by position; columns are never reordered. Whether the BVH sequence is intrinsic or extrinsic is still open ([#21](https://github.com/empkins/empkins-io/issues/21)), so this may change again. **Migration:** callers passing BVH `y,x,z` columns with the default `seq="xyz"` must pass `seq="yxz"` and drop any positional renaming of the result. ([#25](https://github.com/empkins/empkins-io/pull/25))
+- `MicroBaseDataset`: labeled Biopac data (`only_labeled=True`) and `reference_pep` need exactly one index row (participant, condition and phase of the active granularity), so `biopac` always returns a `DataFrame`. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- `MicroBaseDataset` raises `ValueError` for invalid selections: some but not all phases (before: Biopac returned the full recording), mixed participants or conditions for `labeling_borders`, reference labels and `timelog_path`, and a missing or unusable time of a phase needed for a cut. Duplicated phases are rejected where all phases are required; unlabeled signals and the timelog still accept repeated rows of one phase. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- `MicroBaseDataset.subset_micro1_0` and `subset_micro1_1` return a new dataset and leave the original unchanged; an empty result raises `ValueError`. **Migration:** assign the result, e.g. `dataset = dataset.subset_micro1_0`. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- `MicroBaseDataset` selections use `participant`. **Migration:** replace `get_subset(subject=...)` with `get_subset(participant=...)` and `groupby("subject")` with `groupby("participant")`. ([#28](https://github.com/empkins/empkins-io/pull/28))
 
 ### Removed
 
