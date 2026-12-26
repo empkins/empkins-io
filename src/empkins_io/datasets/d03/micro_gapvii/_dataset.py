@@ -436,6 +436,8 @@ class MicroBaseDataset(Dataset):
 
     @property
     def reference_pep(self) -> pd.DataFrame:
+        """Pre-ejection period from the reference labels of a single participant, condition, and phase."""
+        self._assert_single_phase("Reference PEP")
         return compute_reference_pep(self)
 
     @property

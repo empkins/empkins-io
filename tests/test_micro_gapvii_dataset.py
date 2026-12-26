@@ -664,3 +664,36 @@ def test_suggested_iteration_over_phases_works(base_path):
     dataset = _all_phases(base_path, only_labeled=True)
     lengths = [len(subset.biopac) for subset in dataset.groupby(["participant", "condition", "phase"])]
     assert lengths == [10] * len(MicroBaseDataset.PHASES_COARSE)
+
+
+@pytest.mark.parametrize("selection", NOT_SINGLE_PHASE)
+@pytest.mark.parametrize("phase_fine", [False, True])
+def test_reference_pep_requires_a_single_phase(base_path, selection, phase_fine):
+    _write_all_reference_labels(base_path)
+    subset = _not_single_phase(base_path, selection, phase_fine=phase_fine)
+    with pytest.raises(ValueError, match="only available per phase.*dataset.groupby"):
+        _ = subset.reference_pep
+
+
+def test_reference_pep_single_phase(base_path):
+    path = base_path / "data_per_subject/VP_001/tsst/biopac/reference_labels"
+    heartbeats = [(0, "heartbeat", "start", 6), (0, "heartbeat", "end", 16)]
+    heartbeats += [(1, "heartbeat", "start", 16), (1, "heartbeat", "end", 26)]
+    for channel, label, samples in (("ECG", "Q", (7, 17)), ("ICG", "B", (12, 23))):
+        rows = heartbeats + [(i, channel, label, sample) for i, sample in enumerate(samples)]
+        pd.DataFrame(rows, columns=["heartbeat_id", "channel", "label", "sample_absolute"]).to_csv(
+            path / f"VP_001_tsst_reference_labels_prep_{channel.lower()}.csv", index=False
+        )
+
+    result = _single_phase(base_path).reference_pep
+
+    # the phase starts at sample 5 of the labeling borders
+    assert result.to_dict("list") == {
+        "heartbeat_start_sample": [1, 11],
+        "heartbeat_end_sample": [11, 21],
+        "q_peak_sample": [2, 12],
+        "b_point_sample": [7, 18],
+        "pep_sample": [5, 6],
+        "pep_ms": [5, 6],
+        "nan_reason": [None, None],
+    }
