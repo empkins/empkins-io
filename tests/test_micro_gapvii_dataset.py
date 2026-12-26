@@ -10,6 +10,7 @@ import pytest
 
 from empkins_io.datasets.d03.micro_gapvii import MicroBaseDataset
 from empkins_io.datasets.d03.micro_gapvii import _dataset as micro_module
+from empkins_io.datasets.d03.micro_gapvii import helper as micro_helper
 
 TZ = "Europe/Berlin"
 ORIGIN = pd.Timestamp("2024-01-01 10:00:00", tz=TZ)
@@ -150,10 +151,21 @@ def test_sliced_video_path(base_path):
     assert _single_phase(base_path).face_video_path_sliced.name == "video_face_VP_001_tsst_sliced_prep.mp4"
 
 
-def test_timelog_path_is_the_csv_file(base_path):
-    expected = base_path / "data_per_subject/VP_001/tsst/timelog/cleaned/VP_001_tsst_processed_phases_timelog.csv"
+def test_timelog_path_is_the_processed_timelog(base_path):
+    expected = base_path / "data_per_subject/VP_001/tsst/timelog/processed/VP_001_tsst_processed_timelog.csv"
     assert _all_phases(base_path).timelog_path == expected
     assert _single_phase(base_path).timelog_path == expected
+
+
+def test_timelog_reads_the_file_at_timelog_path(base_path, monkeypatch):
+    loaded = []
+    load = micro_helper.load_atimelogger_file
+    monkeypatch.setattr(
+        micro_helper, "load_atimelogger_file", lambda path, **kwargs: (loaded.append(path), load(path, **kwargs))[1]
+    )
+    subset = _single_phase(base_path)
+    _ = subset.timelog
+    assert loaded == [subset.timelog_path]
 
 
 @pytest.mark.parametrize(

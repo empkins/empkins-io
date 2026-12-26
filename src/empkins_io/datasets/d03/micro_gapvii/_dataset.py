@@ -15,6 +15,7 @@ from empkins_io.datasets.d03._utils.check_data_completeness import (
 )
 from empkins_io.datasets.d03.micro_gapvii.helper import (
     _build_data_path,
+    _build_timelog_path,
     _load_biopac_data,
     _load_nilspod_session,
     _load_radar_data,
@@ -713,9 +714,7 @@ class MicroBaseDataset(Dataset):
 
         participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
-        path = self.base_path.joinpath(f"data_per_subject/{participant_id}/{condition}")
-        path = path.joinpath(f"timelog/cleaned/{participant_id}_{condition}_processed_phases_timelog.csv")
-        return path
+        return _build_timelog_path(self.base_path, participant_id, condition)
 
     @property
     def expected_files_list(self) -> pd.DataFrame:

@@ -54,6 +54,11 @@ def _build_data_path(base_path: path_t, participant_id: str, condition: str) -> 
     return data_path
 
 
+def _build_timelog_path(base_path: path_t, participant_id: str, condition: str) -> Path:
+    data_path = _build_data_path(base_path, participant_id=participant_id, condition=condition)
+    return data_path.joinpath(f"timelog/processed/{participant_id}_{condition}_processed_timelog.csv")
+
+
 def _load_biopac_data(
     base_path: path_t,
     participant_id: str,
@@ -101,10 +106,7 @@ def _load_timelog(
     phase: str,
     phases_fine: bool = False,
 ) -> pd.DataFrame:
-    timelog_dir_path = _build_data_path(base_path, participant_id=participant_id, condition=condition).joinpath(
-        "timelog/processed"
-    )
-    timelog_file_path = timelog_dir_path.joinpath(f"{participant_id}_{condition}_processed_timelog.csv")
+    timelog_file_path = _build_timelog_path(base_path, participant_id, condition)
     timelog = load_atimelogger_file(timelog_file_path, timezone="Europe/Berlin")
 
     # a timelog does not necessarily contain the phases of the other granularity
