@@ -82,7 +82,7 @@ def test_pilot_subset_and_clone_keep_index_selection(tmp_path):
 @pytest.mark.parametrize(
     ("cls", "column", "subjects", "removed_parameters"),
     [
-        (MacroPreStudyDataset, "subject", ["VP_02", "VP_03"], ["opendbm_suffix", "normalize_video_time"]),
+        (MacroPreStudyDataset, "participant", ["VP_02", "VP_03"], ["opendbm_suffix", "normalize_video_time"]),
         (MicroBaseDataset, "participant", ["VP_001", "VP_002"], ["opendbm_suffix"]),
     ],
 )
@@ -172,7 +172,7 @@ def test_vrsr_cached_data_is_a_copy(tmp_path, monkeypatch):
     (tmp_path / "data_per_subject" / "001").mkdir(parents=True)
 
     dataset = vrsr_module.VrsrDataset(tmp_path, use_cache=True)
-    subject = dataset.get_subset(subject=dataset.index["subject"].iloc[0])
+    subject = dataset.get_subset(participant=dataset.index["participant"].iloc[0])
     first = subject.ecg_data
     first.iloc[0, 0] = -99.0
     assert cached.iloc[0, 0] == 1.0

@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import ClassVar
 
 import pandas as pd
-from biopsykit.io.io import load_long_format_csv
 from biopsykit.signals.ecg.preprocessing import EcgPreprocessingNeurokit
 from biopsykit.signals.ecg.segmentation import HeartbeatSegmentationNeurokit
 from biopsykit.signals.icg.preprocessing import IcgPreprocessingBandpass
@@ -25,6 +24,7 @@ from empkins_io.datasets.d03.micro_gapvii.helper import (
     compute_reference_pep,
     load_labeling_borders,
 )
+from empkins_io.utils._participant import _DeprecatedSubjectMixin, _load_participant_csv, _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from pandas import DataFrame
 from tpcp import Dataset
@@ -34,7 +34,7 @@ _cached_get_radar_data = lru_cache(maxsize=4)(_load_radar_data)
 _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 
 
-class MicroBaseDataset(Dataset):
+class MicroBaseDataset(_DeprecatedSubjectMixin, Dataset):
     base_path: path_t
 
     SAMPLING_RATES_BIOPAC: ClassVar[dict[str, int]] = {"ecg": 1000, "icg": 1000}
@@ -209,12 +209,6 @@ class MicroBaseDataset(Dataset):
     def data_tabular_path(self) -> Path:
         """Path to the tabular data, derived from the current ``base_path``."""
         return self.base_path.joinpath("data_tabular")
-
-    @property
-    def subject(self) -> str:
-        if not self.is_single("participant"):
-            raise ValueError("Can only be used if a single participant is selected!")
-        return self.index["participant"][0]
 
     @property
     def participant(self) -> str:
@@ -451,7 +445,7 @@ class MicroBaseDataset(Dataset):
 
     @property
     def id_mapping(self) -> pd.DataFrame:
-        return load_long_format_csv(self.data_tabular_path.joinpath("extras/processed/id_mapping.csv"))
+        return _load_participant_csv(self.data_tabular_path.joinpath("extras/processed/id_mapping.csv"))
 
     @property
     def subset_demographics(self):
@@ -461,44 +455,44 @@ class MicroBaseDataset(Dataset):
     @property
     def cortisol(self) -> pd.DataFrame:
         cortisol_path = self.data_tabular_path.joinpath("saliva/cortisol/cleaned/cortisol_cleaned.csv")
-        return load_long_format_csv(cortisol_path)
+        return _load_participant_csv(cortisol_path)
 
     @property
     def amylase(self) -> pd.DataFrame:
         amylase_path = self.data_tabular_path.joinpath("saliva/amylase/cleaned/amylase.csv")
-        return load_long_format_csv(amylase_path)
+        return _load_participant_csv(amylase_path)
 
     @property
     def amylase_features(self) -> pd.DataFrame:
         amylase_features_path = self.data_tabular_path.joinpath("saliva/amylase/processed/amylase_features.csv")
-        return load_long_format_csv(amylase_features_path, index_cols=["subject", "condition"])
+        return _load_participant_csv(amylase_features_path, index_cols=["participant", "condition"])
 
     @property
     def gender(self) -> pd.DataFrame:
-        return load_long_format_csv(
+        return _load_participant_csv(
             self.base_path.joinpath("_extras/processed/gender.csv"),
-            index_cols=["subject"],
+            index_cols=["participant"],
         )
 
     @property
     def condition_order(self) -> pd.DataFrame:
-        return load_long_format_csv(
+        return _load_participant_csv(
             self.data_tabular_path.joinpath("_extras/processed/condition_order.csv"),
-            index_cols=["subject"],
+            index_cols=["participant"],
         )
 
     @property
     def sit_stand(self) -> pd.DataFrame:
-        return load_long_format_csv(
+        return _load_participant_csv(
             self.base_path.joinpath("_extras/processed/sit_stand.csv"),
-            index_cols=["subject"],
+            index_cols=["participant"],
         )
 
     @property
     def condition_day_mapping(self) -> pd.DataFrame:
-        return load_long_format_csv(
+        return _load_participant_csv(
             self.data_tabular_path.joinpath("extras/processed/day_condition_mapping.csv"),
-            index_cols=["subject", "day"],
+            index_cols=["participant", "day"],
         )
 
     @property
@@ -551,9 +545,9 @@ class MicroBaseDataset(Dataset):
 
     @property
     def pep(self) -> pd.DataFrame:
-        return load_long_format_csv(
+        return _load_participant_csv(
             self.base_path.joinpath("data_tabular/pep/pep_conditions.csv"),
-            index_cols=["subject", "condition"],
+            index_cols=["participant", "condition"],
         )
 
     @property
@@ -572,7 +566,7 @@ class MicroBaseDataset(Dataset):
     @property
     def face_video_path_sliced(self) -> Path:
         if self.is_single(["participant", "condition", "phase"]):
-            participant_id = self.subject
+            participant_id = self.participant
             condition = self.condition
             phase = self.phase
             path = _build_data_path(self.base_path, participant_id, condition)
@@ -581,7 +575,7 @@ class MicroBaseDataset(Dataset):
             )
             return path
         elif self.is_single(["participant", "condition"]):
-            participant_id = self.subject
+            participant_id = self.participant
             condition = self.condition
             path = _build_data_path(self.base_path, participant_id, condition)
             path = path.joinpath(f"video/face/cleaned/video_face_{participant_id}_{condition}_sliced.mp4")
@@ -593,11 +587,11 @@ class MicroBaseDataset(Dataset):
     def timelog_video(self):
         if self.is_single(["participant", "condition"]):
             timelog_all = pd.read_excel(self.data_tabular_path.joinpath("_extras/raw/video_labels.xlsx"))
-            timelog_all = timelog_all.set_index(["subject", "condition"])
+            timelog_all = _rename_subject_to_participant(timelog_all).set_index(["participant", "condition"])
             timelog_all = timelog_all.drop(columns="Notes")
             timelog_all = timelog_all.astype(str)
 
-            return timelog_all.loc[self.subject, self.condition].apply(_time_convert_to_sec)
+            return timelog_all.loc[self.participant, self.condition].apply(_time_convert_to_sec)
         else:
             raise ValueError("Timelog can only be accessed for a single participant and a single condition at once!")
 

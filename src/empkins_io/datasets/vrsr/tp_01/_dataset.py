@@ -5,13 +5,14 @@ from typing import ClassVar
 import pandas as pd
 from biopsykit.utils.file_handling import get_subject_dirs
 from empkins_io.datasets.vrsr.tp_01.helper import _load_ecg_data, _load_raw_log
+from empkins_io.utils._participant import _DeprecatedSubjectMixin
 from empkins_io.utils._types import path_t
 from tpcp import Dataset
 
 _cached_load_ecg_data = lru_cache(maxsize=4)(_load_ecg_data)
 
 
-class VrsrDataset(Dataset):
+class VrsrDataset(_DeprecatedSubjectMixin, Dataset):
     MISSING_DATA: ClassVar[dict] = {}
 
     ECG_SAMPLING_RATE = 256
@@ -43,42 +44,42 @@ class VrsrDataset(Dataset):
                     if sid in subject_ids:
                         subject_ids.remove(sid)
 
-        index = pd.DataFrame(subject_ids, columns=["subject"])
+        index = pd.DataFrame(subject_ids, columns=["participant"])
         return index
 
     @property
-    def subject(self) -> str:
-        if not self.is_single("subject"):
-            raise ValueError("Dataset is not single-subject dataset!")
+    def participant(self) -> str:
+        if not self.is_single("participant"):
+            raise ValueError("Dataset is not single-participant dataset!")
 
-        return self.index["subject"].iloc[0]
+        return self.index["participant"].iloc[0]
 
     @property
     def ecg_data(self) -> pd.DataFrame:
-        if not self.is_single("subject"):
-            raise ValueError("Dataset is not single-subject dataset!")
+        if not self.is_single("participant"):
+            raise ValueError("Dataset is not single-participant dataset!")
 
         if self.use_cache:
-            return _cached_load_ecg_data(self.base_path, self.subject).copy(deep=True)
-        return _load_ecg_data(self.base_path, self.subject)
+            return _cached_load_ecg_data(self.base_path, self.participant).copy(deep=True)
+        return _load_ecg_data(self.base_path, self.participant)
 
     @property
     def raw_log(self) -> pd.DataFrame:
-        if not self.is_single("subject"):
-            raise ValueError("Dataset is not single-subject dataset!")
+        if not self.is_single("participant"):
+            raise ValueError("Dataset is not single-participant dataset!")
 
-        return _load_raw_log(self.base_path, self.subject)
+        return _load_raw_log(self.base_path, self.participant)
 
     @property
     def cleaned_log(self) -> pd.DataFrame:
-        if not self.is_single("subject"):
-            raise ValueError("Dataset is not single-subject dataset!")
+        if not self.is_single("participant"):
+            raise ValueError("Dataset is not single-participant dataset!")
 
         return pd.read_csv(
             self.base_path.joinpath(
                 "data_per_subject",
-                self.subject,
-                f"{self.subject}_timelog_cleaned.csv",
+                self.participant,
+                f"{self.participant}_timelog_cleaned.csv",
             ),
             index_col=0,
         )

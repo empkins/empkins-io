@@ -18,6 +18,7 @@ from empkins_io.datasets.d03.macro_ap01.helper import (
     _build_data_path,
     _load_nilspod_session,
 )
+from empkins_io.utils._participant import _DeprecatedSubjectMixin, _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import (
     HeartRateDataNotFoundError,
@@ -28,7 +29,7 @@ from tpcp import Dataset
 _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 
 
-class MacroBaseDataset(Dataset):
+class MacroBaseDataset(_DeprecatedSubjectMixin, Dataset):
     base_path: path_t
     # data_tabular_path: path_t
     use_cache: bool
@@ -121,7 +122,7 @@ class MacroBaseDataset(Dataset):
             # list from VP_01 to VP_41
             subject_ids = [f"VP_{i:02d}" for i in range(1, 42)]
 
-        index_cols = ["subject", "condition"]
+        index_cols = ["participant", "condition"]
         index = list(product(subject_ids, self.CONDITIONS))
 
         index = pd.DataFrame(index, columns=index_cols)
@@ -149,10 +150,10 @@ class MacroBaseDataset(Dataset):
         return data_to_exclude
 
     @property
-    def subject(self) -> str:
-        if not self.is_single("subject"):
+    def participant(self) -> str:
+        if not self.is_single("participant"):
             raise ValueError("Subject data can only be accessed for a single participant!")
-        return self.index["subject"][0]
+        return self.index["participant"][0]
 
     @property
     def condition(self) -> str:
@@ -177,7 +178,7 @@ class MacroBaseDataset(Dataset):
     def nilspod(self) -> pd.DataFrame:
         if not self.is_single(None):
             raise ValueError("NilsPod data can only be accessed for a single participant in a single condition!")
-        subject_id = self.index["subject"][0]
+        subject_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         data = self._get_nilspod_data(subject_id, condition)
         return data
@@ -195,7 +196,7 @@ class MacroBaseDataset(Dataset):
         if not self.is_single(None):
             raise ValueError("Heart rate data can only be accessed for a single participant in a single condition!")
 
-        subject_id = self.group.subject
+        subject_id = self.group.participant
         condition = self.group.condition
         ecg_path = self.ecg_output_path
 
@@ -210,7 +211,7 @@ class MacroBaseDataset(Dataset):
         if not self.is_single(None):
             raise ValueError("Heart rate data can only be accessed for a single participant in a single condition!")
 
-        subject_id = self.subject
+        subject_id = self.participant
         condition = self.condition
         ecg_path = self.ecg_output_path
         file_path = ecg_path.joinpath(f"hrv_result_{subject_id}_{condition}.csv")
@@ -236,7 +237,7 @@ class MacroBaseDataset(Dataset):
         return self._load_time_log("gait")
 
     """def _load_time_log(self, timelog_type: str):
-        subject_id = self.subject
+        subject_id = self.participant
         condition = self.condition
         data_path = _build_data_path(self.base_path.joinpath("data_per_subject"), subject_id, condition)
         file_path = data_path.joinpath(f"timelog/cleaned/{subject_id}_{condition}_timelog_{timelog_type}.csv")
@@ -251,7 +252,7 @@ class MacroBaseDataset(Dataset):
         return timelog"""
 
     def _load_time_log(self, timelog_type: str):
-        subject_id = self.subject
+        subject_id = self.participant
         condition = self.condition
         data_path = _build_data_path(self.base_path.joinpath(f"timelogs/cleaned/{timelog_type}"), subject_id, condition)
         file_path = data_path.joinpath(f"{subject_id}_{condition}_timelog_{timelog_type}.csv")
@@ -274,8 +275,10 @@ class MacroBaseDataset(Dataset):
     def questionnaire(self) -> pd.DataFrame:
         if self.is_single(["condition"]):
             raise ValueError("Questionnaire data can not be accessed for a single condition!")
-        data = load_questionnaire_data(self.base_path.joinpath("questionnaire/questionnaire_data.xlsx"))
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(
+            load_questionnaire_data(self.base_path.joinpath("questionnaire/questionnaire_data.xlsx"))
+        )
+        subject_ids = self.index["participant"].unique()
         return data.loc[subject_ids]
 
     """def questionnaire(self) -> pd.DataFrame:
@@ -284,7 +287,7 @@ class MacroBaseDataset(Dataset):
         data = load_questionnaire_data(
             self.data_tabular_path.joinpath("_archive/old/merged_total/questionnaire_data.xlsx")
         )
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         return data.loc[subject_ids]
 """
 
@@ -304,10 +307,10 @@ class MacroBaseDataset(Dataset):
                 "Processed questionnaire data not available! "
                 "Please run the 'questionnaires/Questionnaire_Processing.ipynb' notebook first!"
             )
-        data = load_long_format_csv(data_path)
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")
+        return data.reindex(subject_ids, level="participant").reindex(conditions, level="condition")
 
     """def questionnaire_scores(self) -> pd.DataFrame:
         data_path = self.base_path.joinpath("data_tabular/questionnaires/processed/questionnaire_data_processed.csv")
@@ -316,10 +319,10 @@ class MacroBaseDataset(Dataset):
                 "Processed questionnaire data not available! "
                 "Please run the 'questionnaires/Questionnaire_Processing.ipynb' notebook first!"
             )
-        data = load_long_format_csv(data_path)
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")"""
+        return data.reindex(subject_ids, level="participant").reindex(conditions, level="condition")"""
 
     @property
     def questionnaire_scores_relative(self) -> pd.DataFrame:
@@ -329,10 +332,10 @@ class MacroBaseDataset(Dataset):
                 "Processed relative questionnaire data not available! "
                 "Please run the 'questionnaires/Questionnaire_Processing.ipynb' notebook first!"
             )
-        data = load_long_format_csv(data_path)
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")
+        return data.reindex(subject_ids, level="participant").reindex(conditions, level="condition")
 
     @property
     def pasa(self) -> pd.DataFrame:
@@ -352,14 +355,14 @@ class MacroBaseDataset(Dataset):
         panas_data = panas_data.drop("Total", level="subscale")
         panas_data = panas_data.reindex(["ftsst", "tsst"], level="condition").reindex(["pre", "post"], level="time")
         panas_data = panas_data.unstack("time").diff(axis=1).stack().droplevel(-1)
-        return panas_data.reorder_levels(["subject", "condition", "subscale"])
+        return panas_data.reorder_levels(["participant", "condition", "subscale"])
 
     @property
     def stadi_state_diff(self) -> pd.DataFrame:
         stadi_data = self.stadi_state
         stadi_data = stadi_data.reindex(["pre", "post"], level="time")
         stadi_data = stadi_data.unstack("time").diff(axis=1).stack().droplevel(-1)
-        return stadi_data.reorder_levels(["subject", "condition", "subscale"])
+        return stadi_data.reorder_levels(["participant", "condition", "subscale"])
 
     @property
     def codebook(self) -> pd.DataFrame:
@@ -367,29 +370,29 @@ class MacroBaseDataset(Dataset):
 
     @property
     def condition_order(self) -> pd.DataFrame:
-        data = pd.read_csv(self.base_path.joinpath("_extras/condition_order.csv"))
-        data = data.set_index("subject")[["condition_order"]]
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(pd.read_csv(self.base_path.joinpath("_extras/condition_order.csv")))
+        data = data.set_index("participant")[["condition_order"]]
+        subject_ids = self.index["participant"].unique()
         return data.loc[subject_ids]
 
     """def condition_order(self) -> pd.DataFrame:
         data = pd.read_csv(self.data_tabular_path.joinpath("_extras/condition_order.csv"))
-        data = data.set_index("subject")[["condition_order"]]
-        subject_ids = self.index["subject"].unique()
+        data = data.set_index("participant")[["condition_order"]]
+        subject_ids = self.index["participant"].unique()
         return data.loc[subject_ids]
 """
 
     @property
     def day_condition_map(self) -> pd.DataFrame:
-        data = pd.read_csv(self.base_path.joinpath("_extras/condition_order.csv"))
-        data = data.set_index("subject")[["T1", "T2"]].stack()
+        data = _rename_subject_to_participant(pd.read_csv(self.base_path.joinpath("_extras/condition_order.csv")))
+        data = data.set_index("participant")[["T1", "T2"]].stack()
         data.index = data.index.set_names("day", level=-1)
         data = pd.DataFrame(data, columns=["condition"])
         return data
 
     """def day_condition_map(self) -> pd.DataFrame:
         data = pd.read_csv(self.data_tabular_path.joinpath("_extras/condition_order.csv"))
-        data = data.set_index("subject")[["T1", "T2"]].stack()
+        data = data.set_index("participant")[["T1", "T2"]].stack()
         data.index = data.index.set_names("day", level=-1)
         data = pd.DataFrame(data, columns=["condition"])
         return data"""
@@ -399,7 +402,7 @@ class MacroBaseDataset(Dataset):
         non_responder = self.cortisol_features.xs("tsst", level="condition")
         non_responder = non_responder.xs("max_inc", level="saliva_feature") <= 1.5
         non_responder.columns = ["non_responder"]
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         return non_responder.loc[subject_ids]
 
     @property
@@ -434,16 +437,16 @@ class MacroBaseDataset(Dataset):
                 "Processed bloodspot data not available! "
                 "Please run the 'biomarker/Bloodspot_Processing.ipynb' notebook first!"
             )
-        data = load_long_format_csv(data_path)
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")
+        return data.reindex(subject_ids, level="participant").reindex(conditions, level="condition")
 
     """def ecg_output_path(self) -> Path:
         if not self.is_single(None):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
         data_path = self.base_path.joinpath("data_per_subject").joinpath(
-            f"{self.group.subject}/{self.group.condition}/nilspod/processed/ecg"
+            f"{self.group.participant}/{self.group.condition}/nilspod/processed/ecg"
         )
         return data_path"""
 
@@ -452,7 +455,7 @@ class MacroBaseDataset(Dataset):
         if not self.is_single(None):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
         data_path = self.base_path.joinpath("nilspod/processed/ecg").joinpath(
-            f"{self.group.subject}/{self.group.condition}"
+            f"{self.group.participant}/{self.group.condition}"
         )
         return data_path
 
@@ -479,17 +482,17 @@ class MacroBaseDataset(Dataset):
                 "Processed saliva data not available! "
                 "Please run the 'biomarker/Saliva_Processing.ipynb' notebook first!"
             )
-        data = pd.read_csv(data_path)
-        data = data.set_index("subject")
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(pd.read_csv(data_path))
+        data = data.set_index("participant")
+        subject_ids = self.index["participant"].unique()
         return data.reindex(subject_ids).dropna()
 
     def _load_questionnaire_data(self) -> pd.DataFrame:
         data_path = self.base_path.joinpath(
             "questionnaire/questionnaire_total/processed/empkins_macro_questionnaire_data.csv"
         )
-        data = load_questionnaire_data(data_path)
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(load_questionnaire_data(data_path))
+        subject_ids = self.index["participant"].unique()
         return data.loc[subject_ids]
 
     def _extract_questionnaire_score(self, score_type: str):
@@ -503,27 +506,27 @@ class MacroBaseDataset(Dataset):
                 "Processed saliva data not available! "
                 "Please run the 'biomarker/Saliva_Processing.ipynb' notebook first!"
             )
-        data = load_long_format_csv(data_path)
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
 
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return data.reindex(subject_ids, level="subject").reindex(conditions, level="condition")
+        return data.reindex(subject_ids, level="participant").reindex(conditions, level="condition")
 
     def _load_saliva_features(self, saliva_type: str) -> pd.DataFrame:
         data_path = self.base_path.joinpath(f"saliva/final/{saliva_type}.csv")
 
-        data = pd.read_csv(data_path)
+        data = _rename_subject_to_participant(pd.read_csv(data_path))
 
-        data_long = pd.melt(data, id_vars=["subject"], var_name="saliva_feature", value_name="data")
+        data_long = pd.melt(data, id_vars=["participant"], var_name="saliva_feature", value_name="data")
 
         data_long[["prefix1", "prefix2", "feature", "condition"]] = data_long["saliva_feature"].str.split(
             "-", expand=True
         )
 
         data_long = data_long.drop(["prefix1", "prefix2", "saliva_feature"], axis=1)
-        data_long = data_long.set_index(["subject", "condition", "feature"])
+        data_long = data_long.set_index(["participant", "condition", "feature"])
         data_long.columns.name = f"{saliva_type}"
 
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return data_long.reindex(subject_ids, level="subject").reindex(conditions, level="condition").sort_index()
+        return data_long.reindex(subject_ids, level="participant").reindex(conditions, level="condition").sort_index()

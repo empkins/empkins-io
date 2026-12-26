@@ -47,7 +47,7 @@ class MacroStudyGaitDataset(MacroBaseDataset):
         # add gait index
         index.extend(list(product(self.CONDITIONS, ["GAIT"], trial, speed_gait)))
 
-        index_cols = ["subject", "condition", "test", "trial", "speed"]
+        index_cols = ["participant", "condition", "test", "trial", "speed"]
         index = [(subject, *i) for subject, i in product(subject_ids, index)]
         index = pd.DataFrame(index, columns=index_cols)
 
@@ -71,8 +71,8 @@ class MacroStudyGaitDataset(MacroBaseDataset):
 
     @cached_property
     def mocap_data(self) -> pd.DataFrame:
-        if self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
+        if self.is_single(["participant", "condition"]):
+            subject_id = self.index["participant"][0]
             condition = self.index["condition"][0]
             test = self.index["test"][0]
             trial = self.index["trial"][0]

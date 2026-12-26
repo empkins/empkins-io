@@ -113,7 +113,7 @@ def check_data_completeness(data_per_subject_folder: Path, expected_files_list: 
         .swaplevel(1, 2)  # make condition the second level of the MultiIndex
         .sort_index()
     )
-    file_overview_df.index = file_overview_df.index.set_names(["subject", "condition", "modality"])
+    file_overview_df.index = file_overview_df.index.set_names(["participant", "condition", "modality"])
     return file_overview_df
 
 

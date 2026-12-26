@@ -4,11 +4,12 @@ from typing import ClassVar
 
 import biopsykit
 import pandas as pd
+from empkins_io.utils._participant import _DeprecatedSubjectMixin, _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from tpcp import Dataset
 
 
-class VadasDataset(Dataset):
+class VadasDataset(_DeprecatedSubjectMixin, Dataset):
     ECG_SAMPLING_RATE = 256
 
     DAYS: ClassVar[Sequence[str]] = ["U1", "U2"]
@@ -31,7 +32,7 @@ class VadasDataset(Dataset):
 
         subject_ids = sorted(set(subject_ids))
 
-        index_cols = ["subject", "day", "test"]
+        index_cols = ["participant", "day", "test"]
         index = product(subject_ids, self.DAYS, self.TEST)
 
         index = pd.DataFrame(index, columns=index_cols)
@@ -39,11 +40,11 @@ class VadasDataset(Dataset):
         return index
 
     @property
-    def subject(self) -> str:
-        if not self.is_single("subject"):
-            raise ValueError("Dataset is not single-subject dataset!")
+    def participant(self) -> str:
+        if not self.is_single("participant"):
+            raise ValueError("Dataset is not single-participant dataset!")
 
-        return self.index["subject"].iloc[0]
+        return self.index["participant"].iloc[0]
 
     @property
     def day(self) -> str:
@@ -59,28 +60,28 @@ class VadasDataset(Dataset):
 
     @property
     def ecg_data(self) -> pd.DataFrame:
-        if not self.is_single("subject") or not self.is_single("day"):
-            raise ValueError("Dataset is not single-subject/day dataset!")
-        return self._load_nilspod_session(self.subject, self.day)[0]
+        if not self.is_single("participant") or not self.is_single("day"):
+            raise ValueError("Dataset is not single-participant/day dataset!")
+        return self._load_nilspod_session(self.participant, self.day)[0]
 
     @property
     def start_time_nilspod(self) -> pd.Timestamp:
-        if not self.is_single("subject") or not self.is_single("day"):
-            raise ValueError("Dataset is not single-subject/day dataset!")
-        timelog = pd.read_csv(self.base_path.joinpath("timelog_cleaned.csv"))
-        timelog = timelog.set_index(["subject", "day"])
-        start_nilspod = timelog.loc[(self.subject, self.day), "start_nilspod"]
-        date = timelog.loc[(self.subject, self.day), "date"].split(",")[0]
+        if not self.is_single("participant") or not self.is_single("day"):
+            raise ValueError("Dataset is not single-participant/day dataset!")
+        timelog = _rename_subject_to_participant(pd.read_csv(self.base_path.joinpath("timelog_cleaned.csv")))
+        timelog = timelog.set_index(["participant", "day"])
+        start_nilspod = timelog.loc[(self.participant, self.day), "start_nilspod"]
+        date = timelog.loc[(self.participant, self.day), "date"].split(",")[0]
         return pd.to_datetime(date + "2024 " + str(start_nilspod), format="%d.%m.%Y %H:%M:%S")
 
     @property
     def start_time_cpt(self) -> pd.Timestamp:
-        if not self.is_single("subject") or not self.is_single("day"):
-            raise ValueError("Dataset is not single-subject/day dataset!")
-        timelog = pd.read_csv(self.base_path.joinpath("timelog_cleaned.csv"))
-        timelog = timelog.set_index(["subject", "day"])
-        start_nilspod = timelog.loc[(self.subject, self.day), "start_cpt"]
-        date = timelog.loc[(self.subject, self.day), "date"].split(",")[0]
+        if not self.is_single("participant") or not self.is_single("day"):
+            raise ValueError("Dataset is not single-participant/day dataset!")
+        timelog = _rename_subject_to_participant(pd.read_csv(self.base_path.joinpath("timelog_cleaned.csv")))
+        timelog = timelog.set_index(["participant", "day"])
+        start_nilspod = timelog.loc[(self.participant, self.day), "start_cpt"]
+        date = timelog.loc[(self.participant, self.day), "date"].split(",")[0]
         return pd.to_datetime(date + "2024 " + str(start_nilspod), format="%d.%m.%Y %H:%M:%S")
 
     def _load_nilspod_session(self, subject_id: str, day: str) -> tuple[pd.DataFrame, float]:

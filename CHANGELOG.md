@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `rotate_quat_hierarchical` returns correctly labeled data in the input column layout and works with `columns=None`. ([#25](https://github.com/empkins/empkins-io/pull/25))
 - `MicroBaseDataset` data access: index checks use the `participant` column and the `PHASES_FINE`/`PHASES_COARSE` attributes; `biopac` and `nilspod` follow `set_params`; editing returned Biopac, emRad or NilsPod data no longer changes the cache; `phase_fine=True` with all phases returns the fine timelog instead of an empty one; timelogs without the phases of the other granularity no longer raise `KeyError`. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `MicroBaseDataset.timelog_path` returns the processed timelog that `timelog` reads. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- `RadarCardiaPreStudyHDataset`: every data access raised a `KeyError`, because the index column is `participant`, but the base class queried `subject`.
 
 ### Changed
 
@@ -59,6 +60,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `MicroBaseDataset` raises `ValueError` for invalid selections: some but not all phases (before: Biopac returned the full recording), mixed participants or conditions for `labeling_borders`, reference labels and `timelog_path`, and a missing or unusable time of a phase needed for a cut. Duplicated phases are rejected where all phases are required; unlabeled signals and the timelog still accept repeated rows of one phase. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `MicroBaseDataset.subset_micro1_0` and `subset_micro1_1` return a new dataset and leave the original unchanged; an empty result raises `ValueError`. **Migration:** assign the result, e.g. `dataset = dataset.subset_micro1_0`. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `MicroBaseDataset` selections use `participant`. **Migration:** replace `get_subset(subject=...)` with `get_subset(participant=...)` and `groupby("subject")` with `groupby("participant")`. ([#28](https://github.com/empkins/empkins-io/pull/28))
+- **Breaking:** the participant index column of all datasets is now called `participant` (before: `subject` in D03 macro_ap01, macro_prestudy, micro_prestudy, RadarCardia study, VaDaS and VRSR tp_01). Tabular data returned by the datasets (questionnaires, saliva, condition order, features, ...), including D03 micro_gapvii, use the level/column `participant`, too. Files on disk do not have to be changed: a column `subject` is renamed when loading, `participant` is accepted as well. Data and numerical results are unchanged. **Migration:** `dataset.index["subject"]` → `dataset.index["participant"]`, `get_subset(subject=...)` → `get_subset(participant=...)`, `groupby("subject")` → `groupby("participant")`, `group.subject` → `group.participant`, `data.xs(..., level="subject")` → `level="participant"`.
+- The property `subject` of the D03 macro_ap01, micro_gapvii, VaDaS and VRSR tp_01 datasets is a deprecated alias (`DeprecationWarning`) of the property `participant`. **Migration:** use `dataset.participant`.
 
 ### Removed
 

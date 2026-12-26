@@ -16,6 +16,7 @@ from empkins_io.datasets.d03.macro_prestudy.helper import (
     load_mocap_data,
     load_speaker_diarization,
 )
+from empkins_io.utils._participant import _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import SyncDataNotFoundError
 from tpcp import Dataset
@@ -83,7 +84,7 @@ class MacroPreStudyDataset(Dataset):
         index = list(product(conditions, ["talk"]))
         index.append(("tsst", "math"))
         index = [(subject, *i) for subject, i in product(subject_ids, index)]
-        index = pd.DataFrame(index, columns=["subject", "condition", "phase"])
+        index = pd.DataFrame(index, columns=["participant", "condition", "phase"])
         return index
 
     @property
@@ -142,7 +143,7 @@ class MacroPreStudyDataset(Dataset):
 
     @cached_property
     def mocap_data(self) -> pd.DataFrame:
-        subject_id = self.index["subject"][0]
+        subject_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         phase = self._determine_phase()
         data = self._get_mocap_data(subject_id, condition)
@@ -154,8 +155,8 @@ class MacroPreStudyDataset(Dataset):
 
     @cached_property
     def speaker_diarization(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
+        if self.is_single(None) or self.is_single(["participant", "condition"]):
+            subject_id = self.index["participant"][0]
             condition = self.index["condition"][0]
             data = self._get_speaker_diarization(subject_id, condition)
             return data
@@ -166,7 +167,7 @@ class MacroPreStudyDataset(Dataset):
         """Checks if single phase or both phases from a single condition are selected and sets phase accordingly."""
         if self.is_single(None):
             phase = self.index["phase"][0]
-        elif self.is_single(["subject", "condition"]):
+        elif self.is_single(["participant", "condition"]):
             phase = "total"
         else:
             raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
@@ -179,7 +180,7 @@ class MacroPreStudyDataset(Dataset):
         panas_data = panas_data.reindex(["ftsst", "tsst"], level="condition").reindex(["pre", "post"], level="time")
         panas_data = panas_data.unstack("time").diff(axis=1).stack().droplevel(-1)
         return self._apply_indices(panas_data).reorder_levels(
-            ["subject", "condition", "condition_first", "non_responder", "subscale"]
+            ["participant", "condition", "condition_first", "non_responder", "subscale"]
         )
 
     @property
@@ -188,14 +189,14 @@ class MacroPreStudyDataset(Dataset):
         stadi_data = stadi_data.reindex(["pre", "post"], level="time")
         stadi_data = stadi_data.unstack("time").diff(axis=1).stack().droplevel(-1)
         return self._apply_indices(stadi_data).reorder_levels(
-            ["subject", "condition", "condition_first", "non_responder", "subscale"]
+            ["participant", "condition", "condition_first", "non_responder", "subscale"]
         )
 
     @property
     def pasa(self) -> pd.DataFrame:
         pasa_data = wide_to_long(self.questionnaire, "PASA", levels=["subscale"]).dropna()
         return self._apply_indices(pasa_data).reorder_levels(
-            ["subject", "condition_first", "non_responder", "subscale"]
+            ["participant", "condition_first", "non_responder", "subscale"]
         )
 
     @property
@@ -211,8 +212,8 @@ class MacroPreStudyDataset(Dataset):
 
     @property
     def sync_data(self):
-        self.assert_is_single(["subject", "condition"], "sync_data")
-        subject_id = self.group.subject
+        self.assert_is_single(["participant", "condition"], "sync_data")
+        subject_id = self.group.participant
         condition = self.group.condition
         file_path = self.base_path.joinpath(
             f"data_per_subject/{subject_id}/{condition}/{subject_id}_times_{condition}.json"
@@ -225,10 +226,10 @@ class MacroPreStudyDataset(Dataset):
 
     @property
     def _video_folder_path(self):
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
         data_path = self.base_path.joinpath("data_per_subject").joinpath(
-            f"{self.group.subject}/{self.group.condition}/video"
+            f"{self.group.participant}/{self.group.condition}/video"
         )
         return data_path
 
@@ -239,14 +240,14 @@ class MacroPreStudyDataset(Dataset):
 
     @property
     def _openpose_folder_path(self) -> Path:
-        self.assert_is_single(["subject", "condition"], "_openpose_folder_path")
+        self.assert_is_single(["participant", "condition"], "_openpose_folder_path")
         file_path = self._video_folder_path / "cleaned"
         return file_path
 
     @property
     def video_path(self) -> Path:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
+        if self.is_single(None) or self.is_single(["participant", "condition"]):
+            subject_id = self.index["participant"][0]
             condition = self.index["condition"][0]
             return self._get_video_path(subject_id, condition)
 
@@ -254,8 +255,8 @@ class MacroPreStudyDataset(Dataset):
 
     @property
     def audio_path(self) -> Path:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
+        if self.is_single(None) or self.is_single(["participant", "condition"]):
+            subject_id = self.index["participant"][0]
             condition = self.index["condition"][0]
             return self._get_audio_path(subject_id, condition)
 
@@ -284,29 +285,29 @@ class MacroPreStudyDataset(Dataset):
 
     def _load_questionnaire_data(self) -> pd.DataFrame:
         data_path = self.base_path.joinpath("questionnaire_total/processed/empkins_macro_questionnaire_data.csv")
-        data = load_questionnaire_data(data_path)
-        subject_ids = self.index["subject"].unique()
+        data = _rename_subject_to_participant(load_questionnaire_data(data_path))
+        subject_ids = self.index["participant"].unique()
         return data.loc[subject_ids]
 
     def _load_saliva_data(self, saliva_type: str) -> pd.DataFrame:
         if self.is_single("phase"):
             raise ValueError(f"{saliva_type} data can not be accessed for individual phases!")
         data_path = self.base_path.joinpath(f"saliva_total/processed/empkins_macro_{saliva_type}.csv")
-        data = load_long_format_csv(data_path)
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
 
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return multi_xs(multi_xs(data, subject_ids, level="subject"), conditions, level="condition")
+        return multi_xs(multi_xs(data, subject_ids, level="participant"), conditions, level="condition")
 
     def _load_saliva_features(self, saliva_type: str) -> pd.DataFrame:
         if self.is_single("phase"):
             raise ValueError(f"{saliva_type} features can not be accessed for individual phases!")
         data_path = self.base_path.joinpath(f"saliva_total/processed/empkins_macro_{saliva_type}_features.csv")
-        data = load_long_format_csv(data_path)
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
 
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return multi_xs(multi_xs(data, subject_ids, level="subject"), conditions, level="condition")
+        return multi_xs(multi_xs(data, subject_ids, level="participant"), conditions, level="condition")
 
     def add_cortisol_index(self, cort_data: pd.DataFrame) -> pd.DataFrame:
         index_levels = list(cort_data.index.names)

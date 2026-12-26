@@ -97,13 +97,13 @@ class BaseDataset(Dataset):
         Returns:
             bp_tl_shift: pd.Timedelta.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError(
                 "Shift between Timelog and BIOPAC/EMRAD data can only be accessed for one single participant at once"
             )
 
         if not self.bp_tl_shift:
-            participant_id = self.index["subject"][0]
+            participant_id = self.index["participant"][0]
             self.bp_tl_shift = self._get_biopac_timelog_shift(participant_id=participant_id)
 
         return self.bp_tl_shift
@@ -117,10 +117,10 @@ class BaseDataset(Dataset):
             biopac_data: pd.DataFrame
             sampling_rate: float.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("BIOPAC data can only be accessed for one single participant at once")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         biopac_data = self._get_biopac_data(participant_id=participant_id, state="raw_unsynced")
 
         return biopac_data, self.sampling_rates["biopac_original"]
@@ -134,10 +134,10 @@ class BaseDataset(Dataset):
             radar_data: pd.DataFrame
             sampling_rate: float.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Radar data can only be accessed for one single participant at once")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         radar_data = self._get_radar_data(participant_id=participant_id, state="raw_unsynced")
 
         return radar_data, self.sampling_rates["radar_original"]
@@ -151,10 +151,10 @@ class BaseDataset(Dataset):
             biopac_data: pd.DataFrame
             sampling_rate: float.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("BIOPAC data can only be accessed for one single participant at once")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         biopac_data = self._get_biopac_data(participant_id=participant_id, state="raw_synced")
 
         return biopac_data, self.sampling_rates["resampled"]
@@ -168,10 +168,10 @@ class BaseDataset(Dataset):
             radar_data: pd.DataFrame
             sampling_rate: float.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Radar data can only be accessed for one single participant at once")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         radar_data = self._get_radar_data(participant_id=participant_id, state="raw_synced")
 
         return radar_data, self.sampling_rates["resampled"]
@@ -188,7 +188,7 @@ class BaseDataset(Dataset):
         if not self.is_single(None):
             raise ValueError("BIOPAC data can only be accessed for one single location at once")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         biopac_data = self._get_biopac_data(participant_id=participant_id, state="location_synced")
 
         return biopac_data, self.sampling_rates["resampled"]
@@ -205,7 +205,7 @@ class BaseDataset(Dataset):
         if not self.is_single(None):
             raise ValueError("Radar data can only be accessed for one single location at once")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         radar_data = self._get_radar_data(participant_id=participant_id, state="location_synced")
 
         return radar_data, self.sampling_rates["resampled"]
@@ -218,10 +218,10 @@ class BaseDataset(Dataset):
         Returns:
             timelog: pd.DataFrame.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Timelog can only be accessed for one single participant at once")
         locations = self._get_locations_from_index()
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         tl = self._get_timelog(participant_id)
         return tl[locations]
 
@@ -233,9 +233,9 @@ class BaseDataset(Dataset):
         Returns:
             timelog: pd.DataFrame.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Timelog can only be accessed for one single participant at once")
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         return self._get_timelog(participant_id)
 
     @property
@@ -246,9 +246,9 @@ class BaseDataset(Dataset):
         Returns:
             protocol: pd.DataFrame.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Protocol Information can only be accessed for one single participant at once")
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         return self._get_protocol(participant_id)
 
     @property
@@ -260,9 +260,9 @@ class BaseDataset(Dataset):
         Returns:
             apnea_seg: Dict.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Apnea Segmentation can only be accessed for one single participant at once")
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         apnea_seg = self._get_apnea_segmentation(participant_id)
         return apnea_seg
 
@@ -274,9 +274,9 @@ class BaseDataset(Dataset):
         Returns:
             timelog_path: Path.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Timelog path can only be accessed for one single participant at once")
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         timelog_path = _build_timelog_path(base_path=self.base_path, participant_id=participant_id)
         return timelog_path
 
@@ -288,9 +288,9 @@ class BaseDataset(Dataset):
         Returns:
             protocol_path: Path.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Protocol path can only be accessed for one single participant at once")
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         protocol_path = _build_protocol_path(base_path=self.base_path, participant_id=participant_id)
         return protocol_path
 
@@ -302,9 +302,9 @@ class BaseDataset(Dataset):
         Returns:
             visual_seg: pd.DataFrame.
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Visual Inspection Segmentation can only be accessed for one single participant at once")
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         data = self._get_visual_segmentation(participant_id)
         if self.is_single(None):
             loc = self._get_locations_from_index()[0]
@@ -320,8 +320,8 @@ class BaseDataset(Dataset):
             flipping_data: pd.DataFrame.
         """
         flipping_data = self._get_flipping("biopac")
-        if self.is_single(["subject"]):
-            participant_id = self.index["subject"][0]
+        if self.is_single(["participant"]):
+            participant_id = self.index["participant"][0]
             return flipping_data[participant_id]
         return flipping_data
 
@@ -334,8 +334,8 @@ class BaseDataset(Dataset):
             flipping_data: pd.DataFrame.
         """
         flipping_data = self._get_flipping("emrad")
-        if self.is_single(["subject"]):
-            participant_id = self.index["subject"][0]
+        if self.is_single(["participant"]):
+            participant_id = self.index["participant"][0]
             return flipping_data[participant_id]
         return flipping_data
 
@@ -351,14 +351,14 @@ class BaseDataset(Dataset):
         Returns
         -------
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Data can only be saved for a single participant at once")
 
-        locations = self.index.drop(columns="subject").columns.tolist()
+        locations = self.index.drop(columns="participant").columns.tolist()
         if not self.is_single(locations):
             raise ValueError("Data can only be saved for a single location-breathing combination")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         location = self._get_locations_from_index()[0]
         _save_data_to_location_h5(
             base_path=self.base_path,
@@ -380,14 +380,14 @@ class BaseDataset(Dataset):
         -------
             data: pd.DataFrame (data frame containing the loaded data)
         """
-        if not self.is_single(["subject"]):
+        if not self.is_single(["participant"]):
             raise ValueError("Data can only be loaded for a single participant at once")
 
-        locations = self.index.drop(columns="subject").columns.tolist()
+        locations = self.index.drop(columns="participant").columns.tolist()
         if not self.is_single(locations):
             raise ValueError("Data can only be loaded for a single location-breathing combination")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         location = self._get_locations_from_index()[0]
         data = _load_data_from_location_h5(
             base_path=self.base_path,
@@ -399,7 +399,7 @@ class BaseDataset(Dataset):
         return data
 
     def _get_locations_from_index(self):
-        locations = self.index.drop(columns="subject").to_numpy().tolist()
+        locations = self.index.drop(columns="participant").to_numpy().tolist()
         locations = ["_".join(i) for i in locations]
         return locations
 

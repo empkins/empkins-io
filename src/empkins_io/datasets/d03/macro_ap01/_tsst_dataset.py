@@ -11,6 +11,7 @@ from empkins_io.datasets.d03.macro_ap01.helper import (
     _get_times_for_mocap,
     _load_tsst_mocap_data,
 )
+from empkins_io.utils._participant import _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import (
     SyncDataNotFoundError,
@@ -72,19 +73,17 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         if not self.is_single(None):
             raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
 
-        return pd.Timestamp(
-            pd.read_csv(
-                self.base_path.joinpath("data_tabular/_extras/mocap_start_timestamps.csv"),
-                index_col=["subject", "condition"],
-            ).loc[(self.subject, self.condition), "start_mocap_timestamp"]
-        )
+        timestamps = _rename_subject_to_participant(
+            pd.read_csv(self.base_path.joinpath("data_tabular/_extras/mocap_start_timestamps.csv"))
+        ).set_index(["participant", "condition"])
+        return pd.Timestamp(timestamps.loc[(self.participant, self.condition), "start_mocap_timestamp"])
 
     @cached_property
     def mocap_data(self) -> pd.DataFrame:
         if not self.is_single(None):
             raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
 
-        subject_id = self.index["subject"][0]
+        subject_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         data, start = self._get_mocap_data(subject_id, condition, verbose=self.verbose)
 
@@ -101,7 +100,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
 
         data = pd.read_csv(
             self.base_path.joinpath(
-                f"data_per_subject/{self.subject}/{self.condition}/nilspod/processed/{self.subject}_{self.condition}_heart_rate_synced.csv"
+                f"data_per_subject/{self.participant}/{self.condition}/nilspod/processed/{self.participant}_{self.condition}_heart_rate_synced.csv"
             )
         )
 
@@ -120,13 +119,15 @@ class MacroStudyTsstDataset(MacroBaseDataset):
 
     @property
     def movement_features(self) -> pd.DataFrame:
-        data = pd.read_csv(self.data_tabular_path.joinpath("movement_features/final/movement_features.csv"))
+        data = _rename_subject_to_participant(
+            pd.read_csv(self.data_tabular_path.joinpath("movement_features/final/movement_features.csv"))
+        )
 
         # wide to long
-        features_long = data.melt(id_vars=["subject"], var_name="feature", value_name="data")
+        features_long = data.melt(id_vars=["participant"], var_name="feature", value_name="data")
 
         idx_vars = [
-            "subject",
+            "participant",
             "condition",
             "feature_type",
             "body_part",
@@ -146,13 +147,15 @@ class MacroStudyTsstDataset(MacroBaseDataset):
 
     @property
     def movement_features_per_phase(self) -> pd.DataFrame:
-        data = pd.read_csv(self.data_tabular_path.joinpath("movement_features/final/movement_features_per_phase.csv"))
+        data = _rename_subject_to_participant(
+            pd.read_csv(self.data_tabular_path.joinpath("movement_features/final/movement_features_per_phase.csv"))
+        )
 
         # wide to long
-        features_long = data.melt(id_vars=["subject"], var_name="feature", value_name="data")
+        features_long = data.melt(id_vars=["participant"], var_name="feature", value_name="data")
 
         idx_vars = [
-            "subject",
+            "participant",
             "condition",
             "phase",
             "feature_type",
@@ -173,9 +176,11 @@ class MacroStudyTsstDataset(MacroBaseDataset):
 
     @property
     def sync_path(self) -> Path:
-        if not (self.is_single(None) or self.is_single(["subject", "condition"])):
+        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
-        data_path = self.base_path.joinpath("data_per_subject").joinpath(f"{self.subject}/{self.condition}/sync.json")
+        data_path = self.base_path.joinpath("data_per_subject").joinpath(
+            f"{self.participant}/{self.condition}/sync.json"
+        )
         return data_path
 
     @property
@@ -185,7 +190,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         ! Watch out: The video timestamps are NOT realtime timestamps! They do correspond to the `cfr_video_timestamps`
         column (and the `cfr_time_seconds` column) in the timestamps.csv file/video_timestamps property.
         """
-        if not (self.is_single(None) or self.is_single(["subject", "condition"])):
+        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
 
         class JSONDecoder(json.JSONDecoder):
@@ -209,7 +214,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
                         return obj
 
         if not self.sync_path.exists():
-            subject_id = self.subject
+            subject_id = self.participant
             condition = self.condition
             raise SyncDataNotFoundError(f"Sync data not found for subject {subject_id} and condition {condition}.")
 
@@ -219,14 +224,16 @@ class MacroStudyTsstDataset(MacroBaseDataset):
 
     @property
     def body_video_path(self):
-        if not (self.is_single(None) or self.is_single(["subject", "condition"])):
+        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
             raise ValueError("Path can only be accessed for a single condition of a single participant!")
-        data_path = self.base_path.joinpath("data_per_subject").joinpath(f"{self.subject}/{self.condition}/video/body")
+        data_path = self.base_path.joinpath("data_per_subject").joinpath(
+            f"{self.participant}/{self.condition}/video/body"
+        )
         return data_path
 
     @property
     def _openpose_cleaned_path(self) -> Path:
-        if not (self.is_single(None) or self.is_single(["subject", "condition"])):
+        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
             raise ValueError("OpenPose data can only be accessed for a single condition of a single participant!")
 
         file_path = self.body_video_path.joinpath("cleaned/openpose.csv")
@@ -238,21 +245,21 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         The data is cut to the claps specified in sync_data. Additionally, the index was set to a constant frame rate
         and the data was interpolated linearly and lowpass filtered.
         """
-        if not (self.is_single(None) or self.is_single(["subject", "condition"])):
+        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
             raise ValueError("OpenPose data can only be accessed for a single condition of a single participant!")
         file_path = self._openpose_cleaned_path
         return get_cleaned_openpose_data(file_path)
 
     @property
     def video_timestamps(self) -> pd.DataFrame:
-        if not (self.is_single(None) or self.is_single(["subject", "condition"])):
+        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
             raise ValueError(
                 "Video timestamps data can only be accessed for a single condition of a single participant!"
             )
 
         file_path = self.body_video_path.joinpath("processed/timestamps.csv")
         if not file_path.exists():
-            subject_id = self.subject
+            subject_id = self.participant
             condition = self.condition
             raise TimestampDataNotFoundError(
                 f"Timestamp data not found for subject {subject_id} and condition {condition}."

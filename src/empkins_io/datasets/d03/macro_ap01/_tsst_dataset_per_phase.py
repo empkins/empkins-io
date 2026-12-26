@@ -63,7 +63,7 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
 
         index = list(product(subject_ids, self.CONDITIONS, phases))
 
-        index_cols = ["subject", "condition", "phase"]
+        index_cols = ["participant", "condition", "phase"]
         index = pd.DataFrame(index, columns=index_cols)
         index = index.set_index(index_cols)
         index = index.drop(index=self.data_to_exclude).reset_index()
@@ -78,10 +78,10 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
 
     @cached_property
     def mocap_data(self) -> pd.DataFrame | dict[str, pd.DataFrame]:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
 
-        subject_id = self.index["subject"][0]
+        subject_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         phase = self.index["phase"][0] if self.is_single(None) else list(self.index["phase"])
 
@@ -110,7 +110,7 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
         The data is cut to the claps specified in sync_data. Additionally, the index was set to a constant frame rate
         and the data was interpolated linearly and lowpass filtered.
         """
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("OpenPose data can only be accessed for a single condition of a single participant!")
 
         if self.is_single(None):
