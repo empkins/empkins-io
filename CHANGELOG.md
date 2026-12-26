@@ -6,8 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-> Entries reference open pull requests; an entry applies once its PR is merged.
-
 ### Changed results
 
 ⚠️ These entries change numerical results. Recompute affected outputs.

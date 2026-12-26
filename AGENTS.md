@@ -91,8 +91,6 @@ Before finishing a task, run the relevant tests and `poe ci_check`, and report w
 - Quantify any numerical or scientific result change with a small reproducible before/after example, pin the new
   results in tests, and explicitly flag the change to the user.
 - Record user-facing changes and changes to numerical or scientific results under "Unreleased" in `CHANGELOG.md`.
-  Until `CHANGELOG.md` exists on main (introduced by PR #26), do not create it; put the pending changelog entry
-  in the PR description or report instead.
 
 ## Handoff between agents
 
