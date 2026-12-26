@@ -10,8 +10,8 @@ def load_data(file_path: path_t) -> pd.DataFrame:
     # ensure pathlib
     file_path = Path(file_path)
     _assert_file_extension(file_path, ".npz")
-    file = np.load(file_path.name, allow_pickle=True)  # load npz file
-    data = file["data"]
+    with np.load(file_path, allow_pickle=True) as file:  # load npz file
+        data = file["data"]
     t = data[:, 0, :].ravel()  # time base
     ya = data[:, 1, :].ravel()  # channel 1 (diffuse reflection)
     yb = data[:, 2, :].ravel()  # channel 2 (specular reflection)

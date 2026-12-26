@@ -149,8 +149,13 @@ class MISProcessor:
 
         if outlier_correction == "all":
             outlier_correction = EcgProcessor.outlier_corrections()
+        if outlier_correction is None:
+            # same convention as BioPsyKit: None means "no outlier correction methods"
+            outlier_correction = []
         if isinstance(outlier_correction, str):
             outlier_correction = [outlier_correction]
+        # do not modify the list passed by the caller
+        outlier_correction = list(outlier_correction)
         if "correlation" in outlier_correction:
             # We can't apply correlation outlier correction to MIS data because we don't have ECG waveform
             # to compute correlation from
