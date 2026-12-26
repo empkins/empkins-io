@@ -119,6 +119,12 @@ def test_micro_gapvii_helper_importable():
     importlib.import_module("empkins_io.datasets.d03.micro_gapvii.helper")
 
 
+def _write_video_labels(base_path, columns):
+    labels_path = base_path / "data_tabular" / "_extras" / "raw" / "video_labels.xlsx"
+    labels_path.parent.mkdir(parents=True)
+    pd.DataFrame(columns).to_excel(labels_path, index=False)
+
+
 def test_micro_gapvii_timelog_video_reads_labels(tmp_path):
     (tmp_path / "data_per_subject" / "VP_001").mkdir(parents=True)
     labels_path = tmp_path / "data_tabular" / "_extras" / "raw" / "video_labels.xlsx"
@@ -139,6 +145,21 @@ def test_micro_gapvii_timelog_video_reads_labels(tmp_path):
     pd.testing.assert_series_equal(result, pd.Series({"start": 90.0, "end": float("nan")}), check_names=False)
     with pytest.raises(ValueError, match="single participant and a single condition"):
         _ = dataset.timelog_video
+
+
+def test_micro_gapvii_data_tabular_path_follows_base_path(tmp_path):
+    for name, start in (("a", "01:00"), ("b", "02:00")):
+        (tmp_path / name / "data_per_subject" / "VP_001").mkdir(parents=True)
+        _write_video_labels(
+            tmp_path / name, {"subject": ["VP_001"], "condition": ["tsst"], "start": [start], "Notes": [None]}
+        )
+
+    dataset = MicroBaseDataset(tmp_path / "a").get_subset(participant=["VP_001"], condition=["tsst"])
+    assert dataset.timelog_video["start"] == 60.0
+
+    dataset.set_params(base_path=tmp_path / "b")
+    assert dataset.timelog_video["start"] == 120.0
+    assert dataset.clone().timelog_video["start"] == 120.0
 
 
 def test_fix_stop_time_returns_python_float():

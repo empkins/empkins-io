@@ -36,7 +36,6 @@ _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
 
 class MicroBaseDataset(Dataset):
     base_path: path_t
-    data_tabular_path: path_t
 
     SAMPLING_RATES_BIOPAC: ClassVar[dict[str, int]] = {"ecg": 1000, "icg": 1000}
     SAMPLING_RATE_EMRAD: ClassVar[float] = 1953.125
@@ -176,7 +175,6 @@ class MicroBaseDataset(Dataset):
     ):
         # ensure pathlib
         self.base_path = base_path
-        self.data_tabular_path = self.base_path.joinpath("data_tabular")
         self.exclude_missing_data = exclude_missing_data
         self.use_cache = use_cache
         self.phase_fine = phase_fine
@@ -205,6 +203,11 @@ class MicroBaseDataset(Dataset):
         index = list(product(participant_ids, self.CONDITIONS, self.PHASES_COARSE))
         index = pd.DataFrame(index, columns=["participant", "condition", "phase"])
         return index
+
+    @property
+    def data_tabular_path(self) -> Path:
+        """Path to the tabular data, derived from the current ``base_path``."""
+        return self.base_path.joinpath("data_tabular")
 
     @property
     def subject(self) -> str:
