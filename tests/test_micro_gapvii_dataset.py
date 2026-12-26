@@ -533,3 +533,87 @@ def test_overlap_check_does_not_depend_on_row_order(base_path, changes, message)
             _ = _all_phases(base_path).timelog
         expected = [] if message is None else [f"Overlapping phases in timelog: {message}."]
         assert [str(w.message) for w in record if w.category is UserWarning] == expected
+
+
+def test_sample_counts_at_the_device_sampling_rates(base_path, monkeypatch):
+    """Pin the before/after numbers of the Prep-to-Pause_5 cut at the real sampling rates."""
+    recordings = {}
+    for names, fs in zip(FAKE_LOADERS, (1000.0, 1953.125, 256.0)):
+        index = pd.date_range(_timestamp(-60), _timestamp(750), freq=pd.Timedelta(seconds=1 / fs))
+        data = pd.DataFrame({"value": np.arange(len(index))}, index=index)
+        recordings[names] = data
+        for name in names:
+            monkeypatch.setattr(micro_module, name, lambda *args, d=data, f=fs: (d, f))  # noqa: ARG005
+    biopac, emrad, nilspod = recordings.values()
+
+    def _counts(subset):
+        return tuple(len(getattr(subset, device)) for device in DEVICES)
+
+    assert _counts(_all_phases(base_path)) == (690001, 1347656, 176641)
+    assert _counts(_single_phase(base_path, "Prep")) == (60001, 117188, 15361)
+    assert _counts(_single_phase(base_path, "Talk")) == (200001, 390626, 51201)
+    # before: Biopac returned the uncut recording, emRad and NilsPod intended to start at "Pause_1"
+    assert len(biopac) == 810001
+    intended = slice(_timestamp(70), _timestamp(690))
+    assert (len(emrad.loc[intended]), len(nilspod.loc[intended])) == (1210937, 158721)
+
+
+def _write_borders(base_path: Path, phases: list[str]) -> None:
+    path = base_path / "data_per_subject/VP_001/tsst/biopac/reference_labels/VP_001_tsst_labeling_borders.csv"
+    rows = [
+        {"timestamp": 2 * i + j, "sample_relative": i * 4 + sample, "description": str({phase: j})}
+        for i, phase in enumerate(phases)
+        for j, sample in enumerate((5, 15))
+    ]
+    pd.DataFrame(rows).to_csv(path, index=False)
+
+
+# (first value, last value, number of samples), generated with the code of fix/dataset-param-consistency (8bce3c8)
+ONLY_LABELED_REFERENCE = [
+    (
+        False,
+        None,
+        {
+            "Prep": (5, 14, 10),
+            "Pause_1": (9, 18, 10),
+            "Talk": (13, 22, 10),
+            "Pause_2": (17, 26, 10),
+            "Pause_3": (21, 30, 10),
+            "Math": (25, 34, 10),
+            "Pause_4": (29, 38, 10),
+            "Pause_5": (33, 42, 10),
+        },
+    ),
+    (False, "Prep", {"Prep": (65, 74, 10)}),
+    (False, "Pause_3", {"Pause_3": (431, 440, 10)}),
+    (
+        True,
+        None,
+        {
+            "Prep": (5, 14, 10),
+            "Pause_1": (9, 18, 10),
+            "Talk_1": (13, 22, 10),
+            "Pause_2": (17, 26, 10),
+            "Talk_2": (21, 30, 10),
+            "Pause_3": (25, 34, 10),
+            "Math_1": (29, 38, 10),
+            "Pause_4": (33, 42, 10),
+            "Math_2": (37, 46, 10),
+            "Pause_5": (41, 50, 10),
+        },
+    ),
+    (True, "Prep", {"Prep": (65, 74, 10)}),
+    (True, "Talk_2", {"Talk_2": (361, 370, 10)}),
+]
+
+
+@pytest.mark.parametrize(("phase_fine", "phase", "expected"), ONLY_LABELED_REFERENCE)
+def test_only_labeled_matches_base_branch(base_path, phase_fine, phase, expected):
+    _write_borders(base_path, MicroBaseDataset.PHASES_FINE if phase_fine else MicroBaseDataset.PHASES_COARSE)
+    kwargs = {"only_labeled": True, "phase_fine": phase_fine}
+    subset = _all_phases(base_path, **kwargs) if phase is None else _single_phase(base_path, phase, **kwargs)
+    data = subset.biopac
+    if phase is not None:
+        data = {phase: data}
+    result = {key: (value["ecg"].iloc[0], value["ecg"].iloc[-1], len(value)) for key, value in data.items()}
+    assert result == expected
