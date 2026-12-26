@@ -100,6 +100,33 @@ def test_construct_clone_and_index(cls, column, subjects, removed_parameters, tm
     assert set(cloned.index[column]) == {subjects[0]}
 
 
+@pytest.mark.parametrize(
+    ("cls", "positional", "keyword_only"),
+    [
+        # old positional order: ..., normalize_mocap_time, normalize_video_time, normalize_openpose_time, use_cache,
+        # opendbm_suffix
+        (
+            MacroPreStudyDataset,
+            (None, None, True, False, True, True),
+            {"normalize_openpose_time": False, "use_cache": False},
+        ),
+        # old positional order: ..., phase_fine, opendbm_suffix, only_labeled
+        (MicroBaseDataset, (None, None, False, True, False), {"only_labeled": True}),
+    ],
+)
+def test_parameters_after_removed_slots_are_keyword_only(cls, positional, keyword_only, tmp_path):
+    (tmp_path / "data_per_subject").mkdir()
+    # every additional positional argument would have been bound to a removed or shifted parameter
+    for n_extra in range(1, len(keyword_only) + 2):
+        with pytest.raises(TypeError, match="positional argument"):
+            cls(tmp_path, *positional, *([True] * n_extra))
+
+    dataset = cls(tmp_path, *positional, **keyword_only)
+    for copy in (dataset, dataset.clone(), clone(dataset)):
+        params = copy.get_params()
+        assert {name: params[name] for name in keyword_only} == keyword_only
+
+
 def test_vrsr_cached_data_is_a_copy(tmp_path, monkeypatch):
     from empkins_io.datasets.vrsr.tp_01 import _dataset as vrsr_module
 

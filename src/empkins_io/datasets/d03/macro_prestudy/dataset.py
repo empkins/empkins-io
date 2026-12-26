@@ -48,6 +48,7 @@ class MacroPreStudyDataset(Dataset):
         exclude_diarization_failed: bool = False,
         exclude_without_openpose: bool = True,
         normalize_mocap_time: bool = True,
+        *,
         normalize_openpose_time: bool = True,
         use_cache: bool = True,
     ):

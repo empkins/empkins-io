@@ -171,6 +171,7 @@ class MicroBaseDataset(Dataset):
         exclude_missing_data: bool = False,
         use_cache: bool = True,
         phase_fine: bool = False,
+        *,
         only_labeled: bool = False,
     ):
         # ensure pathlib
