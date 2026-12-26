@@ -257,6 +257,26 @@ class MicroBaseDataset(Dataset):
 
     @property
     def biopac(self) -> pd.DataFrame:
+        """Biopac data (ECG and ICG) of one participant and condition.
+
+        Either one phase or all phases (from the start of "Prep" to the end of "Pause_5") can be selected. With
+        ``only_labeled=True``, only a single phase can be selected and the data is cut to its labeled part. The
+        ``sample_relative`` values of the labeling borders count from the start of the phase.
+
+        Returns
+        -------
+        :class:`~pandas.DataFrame`
+            Biopac data with a datetime index.
+
+        Raises
+        ------
+        ValueError
+            If the selection does not match the description above.
+
+        """
+        if self.only_labeled:
+            self._assert_single_phase("Labeled Biopac data")
+
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
 
@@ -277,16 +297,7 @@ class MicroBaseDataset(Dataset):
         data, fs = self._get_biopac_data(participant, condition, phase, start_time=start_time)
 
         if self.only_labeled:
-            biopac_data_dict = {}
-            labeling_borders = self.labeling_borders
-
-            if self.is_single(None):
-                biopac_data_dict = self._cut_to_labeling_borders(data, labeling_borders)
-            else:
-                for phase in self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE:
-                    borders = labeling_borders[labeling_borders["description"].apply(lambda x, ph=phase: ph in x)]
-                    biopac_data_dict[phase] = self._cut_to_labeling_borders(data, borders)
-            return biopac_data_dict
+            return self._cut_to_labeling_borders(data, self.labeling_borders)
 
         return data
 
@@ -721,6 +732,13 @@ class MicroBaseDataset(Dataset):
             file_overview.to_csv(output_path)
         return file_overview
 
+    def _assert_single_phase(self, data_name: str) -> None:
+        if not self.is_single(None):
+            raise ValueError(
+                f"{data_name} is only available per phase, i.e. for a single participant, condition, and phase. "
+                'Iterate over the phases, e.g. `for subset in dataset.groupby(["participant", "condition", "phase"])`.'
+            )
+
     def _get_biopac_data(
         self,
         participant_id: str,
@@ -733,9 +751,6 @@ class MicroBaseDataset(Dataset):
         else:
             data, fs = _load_biopac_data(self.base_path, participant_id, condition, start_time)
 
-        if phase == "all" and self.only_labeled:
-            # the labeling borders are sample positions within the uncut recording
-            return data, fs
         return self._cut_to_phases(data, phase), fs
 
     def _get_nilspod_data(self, subject_id: str, condition: str, phase: str) -> pd.DataFrame:

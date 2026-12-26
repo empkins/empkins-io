@@ -191,7 +191,8 @@ def test_partial_phase_selection_raises(base_path, name, only_labeled):
     subset = MicroBaseDataset(base_path, only_labeled=only_labeled).get_subset(
         participant="VP_001", condition="tsst", phase=["Prep", "Pause_1"]
     )
-    with pytest.raises(ValueError, match="all phases or one specific phase"):
+    message = "only available per phase" if only_labeled and name == "biopac" else "all phases or one specific phase"
+    with pytest.raises(ValueError, match=message):
         getattr(subset, name)
 
 
@@ -357,25 +358,12 @@ def test_unexpected_overlap_of_coarse_phases_warns(base_path, changes, message, 
     assert [str(w.message) for w in record] == [f"Overlapping phases in timelog: {message}."]
 
 
-@pytest.mark.parametrize("use_cache", [True, False])
-def test_only_labeled_cuts_the_uncut_recording(base_path, use_cache):
-    data = _all_phases(base_path, only_labeled=True, use_cache=use_cache).biopac
-    uncut, _ = _fake_biopac(base_path, "VP_001", "tsst")
-
-    assert list(data) == MicroBaseDataset.PHASES_COARSE
-    for i, phase in enumerate(MicroBaseDataset.PHASES_COARSE):
-        pd.testing.assert_frame_equal(data[phase], uncut.iloc[i * 20 + 5 : i * 20 + 15], check_freq=False)
-
-
-@pytest.mark.parametrize("only_labeled", [False, True])
-@pytest.mark.parametrize("phase", [None, "Prep"])
+@pytest.mark.parametrize(("phase", "only_labeled"), [(None, False), ("Prep", False), ("Prep", True)])
 def test_cached_frames_are_not_modified(base_path, phase, only_labeled):
     def _access():
         kwargs = {"only_labeled": only_labeled}
         subset = _all_phases(base_path, **kwargs) if phase is None else _single_phase(base_path, phase, **kwargs)
-        biopac = subset.biopac
-        frames = list(biopac.values()) if isinstance(biopac, dict) else [biopac]
-        return [*frames, subset.emrad, subset.nilspod]
+        return [subset.biopac, subset.emrad, subset.nilspod]
 
     originals = [frame.copy() for frame in _access()]
     for frame in _access():
@@ -424,10 +412,19 @@ def test_data_follows_set_params(base_path, tmp_path_factory, device):
 
 def test_biopac_follows_only_labeled(base_path):
     dataset = _all_phases(base_path)
-    assert isinstance(dataset.biopac, pd.DataFrame)
+    index = dataset.index
+    assert _range(dataset.biopac) == _expected_range(0, 9 * 70 + 60)
 
     dataset.set_params(only_labeled=True)
-    assert list(dataset.biopac) == MicroBaseDataset.PHASES_COARSE
+    with pytest.raises(ValueError, match="only available per phase"):
+        _ = dataset.biopac
+
+    dataset.set_params(subset_index=index[index["phase"] == "Prep"].reset_index(drop=True))
+    assert len(dataset.biopac) == 10
+
+    dataset.set_params(subset_index=index)
+    with pytest.raises(ValueError, match="only available per phase"):
+        _ = dataset.biopac
 
     dataset.set_params(only_labeled=False)
     assert _range(dataset.biopac) == _expected_range(0, 9 * 70 + 60)
@@ -570,40 +567,10 @@ def _write_borders(base_path: Path, phases: list[str]) -> None:
 
 # (first value, last value, number of samples), generated with the code of fix/dataset-param-consistency (8bce3c8)
 ONLY_LABELED_REFERENCE = [
-    (
-        False,
-        None,
-        {
-            "Prep": (5, 14, 10),
-            "Pause_1": (9, 18, 10),
-            "Talk": (13, 22, 10),
-            "Pause_2": (17, 26, 10),
-            "Pause_3": (21, 30, 10),
-            "Math": (25, 34, 10),
-            "Pause_4": (29, 38, 10),
-            "Pause_5": (33, 42, 10),
-        },
-    ),
-    (False, "Prep", {"Prep": (65, 74, 10)}),
-    (False, "Pause_3", {"Pause_3": (431, 440, 10)}),
-    (
-        True,
-        None,
-        {
-            "Prep": (5, 14, 10),
-            "Pause_1": (9, 18, 10),
-            "Talk_1": (13, 22, 10),
-            "Pause_2": (17, 26, 10),
-            "Talk_2": (21, 30, 10),
-            "Pause_3": (25, 34, 10),
-            "Math_1": (29, 38, 10),
-            "Pause_4": (33, 42, 10),
-            "Math_2": (37, 46, 10),
-            "Pause_5": (41, 50, 10),
-        },
-    ),
-    (True, "Prep", {"Prep": (65, 74, 10)}),
-    (True, "Talk_2", {"Talk_2": (361, 370, 10)}),
+    (False, "Prep", (65, 74, 10)),
+    (False, "Pause_3", (431, 440, 10)),
+    (True, "Prep", (65, 74, 10)),
+    (True, "Talk_2", (361, 370, 10)),
 ]
 
 
@@ -611,12 +578,8 @@ ONLY_LABELED_REFERENCE = [
 def test_only_labeled_matches_base_branch(base_path, phase_fine, phase, expected):
     _write_borders(base_path, MicroBaseDataset.PHASES_FINE if phase_fine else MicroBaseDataset.PHASES_COARSE)
     kwargs = {"only_labeled": True, "phase_fine": phase_fine}
-    subset = _all_phases(base_path, **kwargs) if phase is None else _single_phase(base_path, phase, **kwargs)
-    data = subset.biopac
-    if phase is not None:
-        data = {phase: data}
-    result = {key: (value["ecg"].iloc[0], value["ecg"].iloc[-1], len(value)) for key, value in data.items()}
-    assert result == expected
+    data = _single_phase(base_path, phase, **kwargs).biopac
+    assert (data["ecg"].iloc[0], data["ecg"].iloc[-1], len(data)) == expected
 
 
 # rows of the coarse index: VP_001 tsst 0-7, VP_001 ftsst 8-15, VP_002 tsst 16-23, VP_002 ftsst 24-31
@@ -666,3 +629,38 @@ def test_timelog_without_phases_of_the_granularity(base_path, device, phase_fine
     subset = _all_phases(base_path, **kwargs) if all_phases else _single_phase(base_path, **kwargs)
     with pytest.raises(ValueError, match="'Prep' is missing"):
         getattr(subset, device)
+
+
+def _not_single_phase(base_path, selection, **kwargs):
+    dataset = MicroBaseDataset(base_path, **kwargs)
+    if selection == "all phases":
+        return dataset.get_subset(participant="VP_001", condition="tsst")
+    if selection == "some phases":
+        return dataset.get_subset(participant="VP_001", condition="tsst", phase=["Prep", "Pause_1"])
+    if selection == "two conditions":
+        return dataset.get_subset(participant="VP_001", phase="Prep")
+    return dataset.get_subset(condition="tsst", phase="Prep")
+
+
+NOT_SINGLE_PHASE = ["all phases", "some phases", "two conditions", "two participants"]
+
+
+@pytest.mark.parametrize("selection", NOT_SINGLE_PHASE)
+@pytest.mark.parametrize("phase_fine", [False, True])
+@pytest.mark.parametrize("use_cache", [True, False])
+def test_only_labeled_requires_a_single_phase(base_path, monkeypatch, selection, phase_fine, use_cache):
+    def _fail(*args, **kwargs):
+        raise AssertionError("no data must be loaded")
+
+    for name in ("_load_biopac_data", "_cached_get_biopac_data"):
+        monkeypatch.setattr(micro_module, name, _fail)
+    subset = _not_single_phase(base_path, selection, only_labeled=True, phase_fine=phase_fine, use_cache=use_cache)
+    with pytest.raises(ValueError, match="only available per phase.*dataset.groupby"):
+        _ = subset.biopac
+
+
+def test_suggested_iteration_over_phases_works(base_path):
+    _write_borders(base_path, MicroBaseDataset.PHASES_COARSE)
+    dataset = _all_phases(base_path, only_labeled=True)
+    lengths = [len(subset.biopac) for subset in dataset.groupby(["participant", "condition", "phase"])]
+    assert lengths == [10] * len(MicroBaseDataset.PHASES_COARSE)
