@@ -127,6 +127,43 @@ def test_parameters_after_removed_slots_are_keyword_only(cls, positional, keywor
         assert {name: params[name] for name in keyword_only} == keyword_only
 
 
+@pytest.mark.parametrize("cls", [MacroPreStudyDataset, MicroBaseDataset])
+def test_opendbm_members_are_removed(cls):
+    removed = [
+        "sampling_rate_audio",
+        "opendbm_facial_data",
+        "opendbm_derived_features",
+        "opendbm_acoustic_data",
+        "opendbm_movement_data",
+        "opendbm_acoustic_seg_data",
+        "opendbm_audio_seg_data",
+        "opendbm_facial_tremor_data",
+        "opendbm_pitch_data",
+        "opendbm_eyeblink_data",
+        "opendbm_eyeblink_ear_data",
+        "extract_opendbm_data",
+        "compress_opendbm_data",
+        "write_file_to_opendbm",
+    ]
+    assert [name for name in removed if hasattr(cls, name)] == []
+    assert [name for name in dir(cls) if "opendbm" in name] == []
+
+
+def test_macro_prestudy_retained_members_exist():
+    helper = importlib.import_module("empkins_io.datasets.d03.macro_prestudy.helper")
+
+    for name in ("speaker_diarization", "openpose_data", "sampling_rate_video", "video_path", "audio_path"):
+        assert hasattr(MacroPreStudyDataset, name), name
+    for name in (
+        "clean_diarization",
+        "fix_stop_time",
+        "identify_test_subject",
+        "get_times_for_video",
+        "get_uncleaned_openpose_prestudy_data",
+    ):
+        assert callable(getattr(helper, name, None)), name
+
+
 def test_vrsr_cached_data_is_a_copy(tmp_path, monkeypatch):
     from empkins_io.datasets.vrsr.tp_01 import _dataset as vrsr_module
 
@@ -153,23 +190,24 @@ def _write_video_labels(base_path, columns):
 
 
 def test_micro_gapvii_timelog_video_reads_labels(tmp_path):
-    (tmp_path / "data_per_subject" / "VP_001").mkdir(parents=True)
-    labels_path = tmp_path / "data_tabular" / "_extras" / "raw" / "video_labels.xlsx"
-    labels_path.parent.mkdir(parents=True)
-    pd.DataFrame(
+    for participant in ("VP_001", "VP_002"):
+        (tmp_path / "data_per_subject" / participant).mkdir(parents=True)
+    _write_video_labels(
+        tmp_path,
         {
-            "subject": ["VP_001", "VP_001"],
-            "condition": ["tsst", "ftsst"],
-            "start": ["01:30", "02:00"],
-            "end": [None, "10:05"],
-            "Notes": ["synthetic", None],
-        }
-    ).to_excel(labels_path, index=False)
+            "subject": ["VP_001", "VP_001", "VP_002", "VP_002"],
+            "condition": ["tsst", "ftsst", "tsst", "ftsst"],
+            "start": ["01:30", "02:00", "03:00", "04:15"],
+            "end": ["09:00", "10:05", "11:00", None],
+            "Notes": ["synthetic", None, None, None],
+        },
+    )
 
     dataset = MicroBaseDataset(tmp_path)
-    result = dataset.get_subset(participant=["VP_001"], condition=["tsst"]).timelog_video
+    result = dataset.get_subset(participant=["VP_002"], condition=["ftsst"]).timelog_video
 
-    pd.testing.assert_series_equal(result, pd.Series({"start": 90.0, "end": float("nan")}), check_names=False)
+    expected = pd.Series({"start": 255.0, "end": float("nan")}, name=("VP_002", "ftsst"))
+    pd.testing.assert_series_equal(result, expected)
     with pytest.raises(ValueError, match="single participant and a single condition"):
         _ = dataset.timelog_video
 
