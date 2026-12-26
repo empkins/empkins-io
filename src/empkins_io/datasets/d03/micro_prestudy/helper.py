@@ -6,7 +6,6 @@ from pathlib import Path
 import pandas as pd
 from biopsykit.io import load_pandas_dict_excel, load_time_log
 from biopsykit.io.nilspod import load_dataset_nilspod
-from biopsykit.utils.data_processing import resample_sec
 from empkins_io.datasets.d03.micro_prestudy.constants import (
     ARTIFACT_MAPPING,
     STUDY_PART_DICT_RADAR,
@@ -14,8 +13,6 @@ from empkins_io.datasets.d03.micro_prestudy.constants import (
     STUDY_PARTS,
     VIDEO_FRAME_RATE,
 )
-from empkins_io.sensors.utils import cut_data_to_overlap
-from empkins_io.signal_alignment import signal_align
 from empkins_io.utils._types import path_t, str_t
 
 __all__ = [
@@ -30,14 +27,10 @@ __all__ = [
     "load_emotion_data",
     "load_dominant_emotion_data",
     "load_hr_synced",
-    "preprocess_hr_data",
     "extract_annotated_data",
     "get_video_start_time",
     "load_annotations",
-    "load_heart_rate_data",
 ]
-
-MAX_SHIFT = 5
 
 
 def build_data_path(base_path: path_t, subject_id: str, condition: str | None = None) -> Path:
@@ -375,45 +368,6 @@ def extract_annotated_data(
     if filtered_data.empty:
         return []
     return filtered_data.to_list()
-
-
-def load_heart_rate_data(ecg_file: path_t, radar_file: path_t, study_part: str):
-    """Load data from storage and cut to overlapping region."""
-    ecg_df = pd.read_csv(ecg_file, index_col="time")
-    ecg_df.index = pd.to_datetime(ecg_df.index).tz_convert("CET")
-
-    radar_df = load_pandas_dict_excel(radar_file, timezone="CET")[STUDY_PART_DICT_RADAR[study_part]]
-
-    # align signals
-    ecg_df, radar_df = cut_data_to_overlap(ecg_df, radar_df)
-    return ecg_df, radar_df
-
-
-def preprocess_hr_data(ecg_df: pd.DataFrame, radar_df: pd.DataFrame) -> pd.DataFrame:
-    """Resample to 1Hz, do fine alignment and concatenate to one Dataframe."""
-    hr_ecg = ecg_df["Heart_Rate"]
-    hr_radar = radar_df["Heart_Rate"]
-
-    # resample to 1 Hz
-    hr_ecg = resample_sec(hr_ecg)
-    hr_radar = resample_sec(hr_radar)
-    index_intersect = hr_ecg.index.intersection(hr_radar.index)
-    hr_ecg = hr_ecg.loc[index_intersect]
-    hr_radar = hr_radar.loc[index_intersect]
-
-    # TODO window-wise shift
-    hr_ecg, hr_radar_shift, shift_idx = signal_align(hr_ecg, hr_radar)
-    print(f"Shift: {shift_idx:.3f} seconds")
-    if shift_idx < MAX_SHIFT:
-        hr_radar = hr_radar_shift
-
-    # extract heart rates only
-    hr_ecg = hr_ecg.rename(columns={"Heart_Rate": "Heart_Rate_Ecg"})
-    hr_radar = hr_radar.rename(columns={"Heart_Rate": "Heart_Rate_Radar"})
-
-    combined_data = hr_ecg.join(hr_radar)
-    combined_data = combined_data.reset_index(drop=True)
-    return combined_data
 
 
 def load_sync_interval(
