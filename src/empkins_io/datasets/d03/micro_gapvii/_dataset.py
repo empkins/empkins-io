@@ -394,9 +394,7 @@ class MicroBaseDataset(Dataset):
         condition = self.index["condition"][0]
         phases = self.index["phase"]
 
-        if not (
-            self.is_single(None) or len(phases) == len(self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE)
-        ):
+        if not (self.is_single(None) or self._all_phases_selected()):
             raise ValueError(
                 "Reference data can only be accessed for a single participant and ALL phases or "
                 "for a single participant and a SINGLE phase."
@@ -786,7 +784,6 @@ class MicroBaseDataset(Dataset):
 
     # does this make sense? prefer to return the whole timelog everytime
     def _all_phases_selected(self) -> bool:
-        # check if all phases are selected
-        all_phases_fine = self.phase_fine and (len(self.index["phase"]) == len(self.PHASES_FINE))
-        all_phases_coarse = not self.phase_fine and (len(self.index["phase"]) == len(self.PHASES_COARSE))
-        return all_phases_fine or all_phases_coarse
+        # compare the names, as the number of rows does not reveal duplicated or missing phases
+        expected = self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE
+        return sorted(self.index["phase"]) == sorted(expected)

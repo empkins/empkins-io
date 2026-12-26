@@ -452,3 +452,24 @@ def test_fine_only_timelog(base_path, device, phase):
     subset = _all_phases(base_path, **kwargs) if phase is None else _single_phase(base_path, phase, **kwargs)
     expected = (0, 9 * 70 + 60) if phase is None else times[phase]
     assert _range(getattr(subset, device)) == _expected_range(*expected)
+
+
+@pytest.mark.parametrize("phase_fine", [False, True])
+@pytest.mark.parametrize("name", [*DEVICES, "timelog", "reference_labels_ecg"])
+def test_duplicated_phase_is_not_all_phases(base_path, name, phase_fine):
+    dataset = MicroBaseDataset(base_path, phase_fine=phase_fine)
+    n_phases = len(MicroBaseDataset.PHASES_FINE if phase_fine else MicroBaseDataset.PHASES_COARSE)
+    # right number of rows, but the last phase is replaced by a second copy of the one before
+    subset = dataset[[*range(n_phases - 1), n_phases - 2]]
+    assert len(subset.index) == n_phases
+    with pytest.raises(ValueError, match=r"ALL phases|all phases"):
+        getattr(subset, name)
+
+
+@pytest.mark.parametrize("phase_fine", [False, True])
+@pytest.mark.parametrize("device", DEVICES)
+def test_all_phases_in_any_order(base_path, device, phase_fine):
+    dataset = MicroBaseDataset(base_path, phase_fine=phase_fine)
+    n_phases = len(MicroBaseDataset.PHASES_FINE if phase_fine else MicroBaseDataset.PHASES_COARSE)
+    subset = dataset[list(range(n_phases))[::-1]]
+    assert _range(getattr(subset, device)) == _expected_range(0, 9 * 70 + 60)
