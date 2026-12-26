@@ -62,13 +62,16 @@ class CalcProcessor(_BaseMotionCaptureProcessor):
         if filter_params is None:
             filter_params = []
         rot_data = data.filter(like="quat")
-        rot_data_euler = quat_to_euler_hierarchical(rot_data.reindex(list("xyzw"), level="axis", axis=1), seq="yxz")
+        rot_data_euler = quat_to_euler_hierarchical(rot_data, seq="yxz")
 
         rot_data = pd.DataFrame(
             np.unwrap(rot_data_euler, axis=0), columns=rot_data_euler.columns, index=rot_data_euler.index
         )
 
-        rot_data, rot_drift_data = self._filter_rotation_drift(rot_data, filter_params, to_euler=False)
+        # NOTE: "yxz" is only used as an internal intermediate representation for the drift filter here (it is the
+        # same sequence for the euler -> quaternion and the quaternion -> euler conversion), not a statement about
+        # the (intrinsic/extrinsic) convention of the calc data.
+        rot_data, rot_drift_data = self._filter_rotation_drift(rot_data, filter_params, to_euler=False, seq="yxz")
 
         data.loc[:, rot_data.columns] = rot_data.loc[:, :]
         calc_data.data = data
