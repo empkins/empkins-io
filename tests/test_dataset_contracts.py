@@ -1,6 +1,7 @@
 """Contract tests: dataset exclusions follow parameters, cached data is not shared, imports work."""
 
 import importlib
+import warnings
 
 import pandas as pd
 import pytest
@@ -154,6 +155,20 @@ def test_fix_stop_time_returns_python_float():
     result = fix_stop_time(diarization)
     assert isinstance(result, float)
     assert result == 8.5
+
+
+def test_identify_test_subject_without_warnings():
+    from empkins_io.datasets.d03.macro_prestudy.helper import identify_test_subject
+
+    diarization = pd.DataFrame(
+        {
+            "speaker": ["SPEAKER_00", "SPEAKER_01", "SPEAKER_PANEL_INV", "SPEAKER_01"],
+            "length": [3.0, 2.0, 10.0, 2.0],
+        }
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert identify_test_subject(diarization) == "SPEAKER_01"
 
 
 def test_load_annotations_clean_appends_final_segment(tmp_path):

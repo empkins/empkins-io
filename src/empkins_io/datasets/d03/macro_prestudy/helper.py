@@ -84,7 +84,7 @@ def identify_test_subject(diarization) -> str:
     diarization = diarization[diarization.speaker != panel_inv].reset_index(drop=True)
     diarization = diarization.set_index("speaker")
     data = diarization[["length"]].groupby("speaker").sum()
-    return data.idxmax()[0]
+    return data["length"].idxmax()
 
 
 def fix_stop_time(diarization) -> float:
