@@ -431,3 +431,24 @@ def test_biopac_follows_only_labeled(base_path):
 
     dataset.set_params(only_labeled=False)
     assert _range(dataset.biopac) == _expected_range(0, 9 * 70 + 60)
+
+
+@pytest.mark.parametrize("phase", [None, "Talk"])
+@pytest.mark.parametrize("device", DEVICES)
+def test_coarse_only_timelog(base_path, device, phase):
+    times = {p: v for p, v in _default_times().items() if p in MicroBaseDataset.PHASES_COARSE}
+    _write_timelog(base_path, "VP_001", "tsst", times)
+    subset = _all_phases(base_path) if phase is None else _single_phase(base_path, phase)
+    expected = (0, 9 * 70 + 60) if phase is None else times[phase]
+    assert _range(getattr(subset, device)) == _expected_range(*expected)
+
+
+@pytest.mark.parametrize("phase", [None, "Talk_2"])
+@pytest.mark.parametrize("device", DEVICES)
+def test_fine_only_timelog(base_path, device, phase):
+    times = {p: v for p, v in _default_times().items() if p in MicroBaseDataset.PHASES_FINE}
+    _write_timelog(base_path, "VP_001", "tsst", times)
+    kwargs = {"phase_fine": True}
+    subset = _all_phases(base_path, **kwargs) if phase is None else _single_phase(base_path, phase, **kwargs)
+    expected = (0, 9 * 70 + 60) if phase is None else times[phase]
+    assert _range(getattr(subset, device)) == _expected_range(*expected)

@@ -90,13 +90,9 @@ def _load_timelog(
     timelog_file_path = timelog_dir_path.joinpath(f"{participant_id}_{condition}_processed_timelog.csv")
     timelog = load_atimelogger_file(timelog_file_path, timezone="Europe/Berlin")
 
-    if not phases_fine:
-        timelog_coarse = timelog.drop("Talk_1", axis=1, level=0)
-        timelog_coarse = timelog_coarse.drop("Talk_2", axis=1, level=0)
-        timelog_coarse = timelog_coarse.drop("Math_1", axis=1, level=0)
-        timelog = timelog_coarse.drop("Math_2", axis=1, level=0)
-    else:
-        timelog = timelog.drop(columns=["Talk", "Math"], level=0, errors="ignore")
+    # a timelog does not necessarily contain the phases of the other granularity
+    other_phases = ["Talk", "Math"] if phases_fine else ["Talk_1", "Talk_2", "Math_1", "Math_2"]
+    timelog = timelog.drop(columns=other_phases, level=0, errors="ignore")
 
     # check before selecting the phase, so that the warning also appears for a single phase
     _warn_overlapping_phases(timelog)
