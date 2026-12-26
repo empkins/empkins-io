@@ -1,9 +1,8 @@
 from collections.abc import Sequence
-from functools import cached_property, lru_cache
+from functools import lru_cache
 from itertools import product
 from pathlib import Path
 from typing import ClassVar
-import warnings
 
 import pandas as pd
 from biopsykit.io.io import load_long_format_csv
@@ -16,6 +15,7 @@ from empkins_io.datasets.d03._utils.check_data_completeness import (
 )
 from empkins_io.datasets.d03.micro_gapvii.helper import (
     _build_data_path,
+    _build_timelog_path,
     _load_biopac_data,
     _load_nilspod_session,
     _load_radar_data,
@@ -23,15 +23,7 @@ from empkins_io.datasets.d03.micro_gapvii.helper import (
     _time_convert_to_sec,
     compute_reference_heartbeats,
     compute_reference_pep,
-    get_opendbm_derived_features,
     load_labeling_borders,
-    load_opendbm_acoustic_data,
-    load_opendbm_acoustic_seg_data,
-    load_opendbm_audio_seg_data,
-    load_opendbm_facial_data,
-    load_opendbm_facial_tremor_data,
-    load_opendbm_movement_data,
-    load_speaker_diarization,
 )
 from empkins_io.utils._types import path_t
 from pandas import DataFrame
@@ -40,18 +32,10 @@ from tpcp import Dataset
 _cached_get_biopac_data = lru_cache(maxsize=4)(_load_biopac_data)
 _cached_get_radar_data = lru_cache(maxsize=4)(_load_radar_data)
 _cached_load_nilspod_data = lru_cache(maxsize=4)(_load_nilspod_session)
-_cached_load_opendbm_facial_data = lru_cache(maxsize=4)(load_opendbm_facial_data)
-_cached_load_opendbm_acoustic_data = lru_cache(maxsize=4)(load_opendbm_acoustic_data)
-_cached_load_opendbm_movement_data = lru_cache(maxsize=4)(load_opendbm_movement_data)
-_cached_load_opendbm_acoustic_seg_data = lru_cache(maxsize=4)(load_opendbm_acoustic_seg_data)
-_cached_load_opendbm_audio_seg_data = lru_cache(maxsize=4)(load_opendbm_audio_seg_data)
-_cached_load_opendbm_facial_tremor_data = lru_cache(maxsize=4)(load_opendbm_facial_tremor_data)
-_cached_load_speaker_diarization = lru_cache(maxsize=4)(load_speaker_diarization)
 
 
 class MicroBaseDataset(Dataset):
     base_path: path_t
-    data_tabular_path: path_t
 
     SAMPLING_RATES_BIOPAC: ClassVar[dict[str, int]] = {"ecg": 1000, "icg": 1000}
     SAMPLING_RATE_EMRAD: ClassVar[float] = 1953.125
@@ -59,7 +43,6 @@ class MicroBaseDataset(Dataset):
     sync_on_load: bool
     use_cache: bool
     phase_fine: bool
-    opendbm_suffix: str | None
     _sample_times_saliva: ClassVar[tuple[int]] = (-40, -1, 16, 25, 35, 45, 60, 75)
     _sample_times_bloodspot: ClassVar[tuple[int]] = (-40, 60)
 
@@ -188,16 +171,14 @@ class MicroBaseDataset(Dataset):
         exclude_missing_data: bool = False,
         use_cache: bool = True,
         phase_fine: bool = False,
-        opendbm_suffix: str | None = None,
+        *,
         only_labeled: bool = False,
     ):
         # ensure pathlib
         self.base_path = base_path
-        self.data_tabular_path = self.base_path.joinpath("data_tabular")
         self.exclude_missing_data = exclude_missing_data
         self.use_cache = use_cache
         self.phase_fine = phase_fine
-        self.opendbm_suffix = opendbm_suffix
         self.only_labeled = only_labeled
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
@@ -225,6 +206,11 @@ class MicroBaseDataset(Dataset):
         return index
 
     @property
+    def data_tabular_path(self) -> Path:
+        """Path to the tabular data, derived from the current ``base_path``."""
+        return self.base_path.joinpath("data_tabular")
+
+    @property
     def subject(self) -> str:
         if not self.is_single("participant"):
             raise ValueError("Can only be used if a single participant is selected!")
@@ -249,16 +235,14 @@ class MicroBaseDataset(Dataset):
         return self.index["phase"][0]
 
     @property
-    def subset_micro1_0(self):
-        # return the subset with subject identifiers > VP_045
-        self.subset_index = self.index.query("subject >= 'VP_001' and subject <= 'VP_045'")
-        return self
+    def subset_micro1_0(self) -> "MicroBaseDataset":
+        """New dataset with the participants of the first part of the study (VP_001 to VP_045)."""
+        return self.get_subset(index=self.index.query("participant >= 'VP_001' and participant <= 'VP_045'"))
 
     @property
-    def subset_micro1_1(self):
-        # return the subset from the second part of the study VP >= 050
-        self.subset_index = self.index.query("participant >= 'VP_050'")
-        return self
+    def subset_micro1_1(self) -> "MicroBaseDataset":
+        """New dataset with the participants of the second part of the study (VP_050 and higher)."""
+        return self.get_subset(index=self.index.query("participant >= 'VP_050'"))
 
     @property
     def sampling_rate_emrad(self) -> float:
@@ -272,14 +256,36 @@ class MicroBaseDataset(Dataset):
     def sampling_rate_icg(self) -> int:
         return self.SAMPLING_RATES_BIOPAC["icg"]
 
-    @cached_property
+    @property
     def biopac(self) -> pd.DataFrame:
+        """Biopac data (ECG and ICG) of one participant and condition.
+
+        Either one phase or all phases (from the start of "Prep" to the end of "Pause_5") can be selected. With
+        ``only_labeled=True``, only a single phase can be selected and the data is cut to its labeled part. The
+        ``sample_relative`` values of the labeling borders count from the start of the phase.
+
+        Returns
+        -------
+        :class:`~pandas.DataFrame`
+            Biopac data with a datetime index.
+
+        Raises
+        ------
+        ValueError
+            If the selection does not match the description above.
+
+        """
+        if self.only_labeled:
+            self._assert_single_phase("Labeled Biopac data")
+
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
 
         if self.is_single(None):
             phase = self.index["phase"][0]
         elif self.is_single(["participant", "condition"]):
+            if not self._all_phases_selected():
+                raise ValueError("Biopac data can only be accessed for all phases or one specific phase!")
             phase = "all"
         else:
             raise ValueError("Biopac data can only be accessed for one single participant and condition at once!")
@@ -292,16 +298,7 @@ class MicroBaseDataset(Dataset):
         data, fs = self._get_biopac_data(participant, condition, phase, start_time=start_time)
 
         if self.only_labeled:
-            biopac_data_dict = {}
-            labeling_borders = self.labeling_borders
-
-            if self.is_single(None):
-                biopac_data_dict = self._cut_to_labeling_borders(data, labeling_borders)
-            else:
-                for phase in self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE:
-                    borders = labeling_borders[labeling_borders["description"].apply(lambda x, ph=phase: ph in x)]
-                    biopac_data_dict[phase] = self._cut_to_labeling_borders(data, borders)
-            return biopac_data_dict
+            return self._cut_to_labeling_borders(data, self.labeling_borders)
 
         return data
 
@@ -309,7 +306,7 @@ class MicroBaseDataset(Dataset):
     def _cut_to_labeling_borders(data: pd.DataFrame, labeling_borders: pd.DataFrame) -> pd.DataFrame:
         start_index = labeling_borders["sample_relative"].iloc[0]
         end_index = labeling_borders["sample_relative"].iloc[-1]
-        return data.iloc[start_index:end_index]
+        return data.iloc[start_index:end_index].copy()
 
     @property
     def icg(self) -> pd.DataFrame:
@@ -332,6 +329,16 @@ class MicroBaseDataset(Dataset):
                 "ECG data can only be accessed for a single participant, a single condition, and a single phase!"
             )
         return self.biopac[["ecg"]]
+
+    @property
+    def ecg_nilspod(self) -> pd.DataFrame:
+        """ECG data of the NilsPod chest sensor.
+
+        ``ecg``, ``ecg_clean``, and ``heartbeats`` use the Biopac ECG instead. ``sampling_rate_ecg`` (1000 Hz) belongs
+        to Biopac and does not apply to this signal.
+        """
+        sensor_id = self.NILSPOD_MAPPING["chest"]
+        return self.nilspod.xs(sensor_id, level=0, axis=1)[["ecg"]]
 
     @property
     def ecg_clean(self) -> pd.DataFrame:
@@ -359,11 +366,11 @@ class MicroBaseDataset(Dataset):
 
     @property
     def labeling_borders(self) -> pd.DataFrame:
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Labeling borders can only be accessed for a single participant and a single condition.")
+
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
-
-        if not self.is_single("participant"):
-            raise ValueError("Labeling borders can only be accessed for a single participant.")
 
         file_path = self.base_path.joinpath(
             f"data_per_subject/{participant}/{condition}/biopac/reference_labels/{participant}_{condition}_labeling_borders.csv"
@@ -395,13 +402,14 @@ class MicroBaseDataset(Dataset):
         return reference_heartbeats
 
     def _load_reference_labels(self, channel: str) -> pd.DataFrame:
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Reference data can only be accessed for a single participant and a single condition.")
+
         participant = self.index["participant"][0]
         condition = self.index["condition"][0]
         phases = self.index["phase"]
 
-        if not (
-            self.is_single(None) or len(phases) == len(self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE)
-        ):
+        if not (self.is_single(None) or self._all_phases_selected()):
             raise ValueError(
                 "Reference data can only be accessed for a single participant and ALL phases or "
                 "for a single participant and a SINGLE phase."
@@ -429,6 +437,8 @@ class MicroBaseDataset(Dataset):
 
     @property
     def reference_pep(self) -> pd.DataFrame:
+        """Pre-ejection period from the reference labels of a single participant, condition, and phase."""
+        self._assert_single_phase("Reference PEP")
         return compute_reference_pep(self)
 
     @property
@@ -492,37 +502,24 @@ class MicroBaseDataset(Dataset):
         )
 
     @property
-    def timelog_video(self) -> pd.DataFrame:
-        if self.is_single(["subject", "condition"]):
-            if not self._all_phases_selected():
-                raise ValueError("Timelog can only be accessed for all phases or one specific phase!")
-
-            participant_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            return self._get_timelog_video(participant_id, condition)
-
-        # TODO allow for multiple participants and conditions in the future (return as concatenated dataframe)
-        raise ValueError("Timelog can only be accessed for a single participant and a single condition at once!")
-
-    @property
     def sample_times_saliva(self) -> tuple[int, ...]:
         return self._sample_times_saliva
 
     @property
     def emrad(self) -> pd.DataFrame:
         if self.is_single(None):
-            participant_id = self.index["subject"][0]
+            participant_id = self.index["participant"][0]
             condition = self.index["condition"][0]
             phase = self.index["phase"][0]
 
             data, fs = self._get_radar_data(participant_id, condition, phase)
             return data
 
-        if self.is_single(["subject", "condition"]):
+        if self.is_single(["participant", "condition"]):
             if not self._all_phases_selected():
                 raise ValueError("Radar data can only be accessed for all phases or one specific phase!")
 
-            participant_id = self.index["subject"][0]
+            participant_id = self.index["participant"][0]
             condition = self.index["condition"][0]
 
             data, fs = self._get_radar_data(participant_id, condition, "all")
@@ -530,20 +527,20 @@ class MicroBaseDataset(Dataset):
 
         raise ValueError("Radar data can only be accessed for a single participant and a single condition at once!")
 
-    @cached_property
+    @property
     def nilspod(self) -> pd.DataFrame:
         if self.is_single(None):
-            participant_id = self.index["subject"][0]
+            participant_id = self.index["participant"][0]
             condition = self.index["condition"][0]
             phase = self.index["phase"][0]
 
             # load nilspod data for phase
             return self._get_nilspod_data(participant_id, condition, phase)
-        if self.is_single(["subject", "condition"]):
+        if self.is_single(["participant", "condition"]):
             if not self._all_phases_selected():
                 raise ValueError("NilsPod data can only be accessed for all phases or one specific phase!")
 
-            participant_id = self.index["subject"][0]
+            participant_id = self.index["participant"][0]
             condition = self.index["condition"][0]
 
             # load nilspod data for all phases
@@ -551,15 +548,6 @@ class MicroBaseDataset(Dataset):
             return data
 
         raise ValueError("NilsPod data can only be accessed for a single participant in a single condition!")
-        raise ValueError("NilsPod data can only be accessed for a single participant in a single condition!")
-
-    @property
-    def ecg(self) -> pd.DataFrame:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            sensor_id = self.NILSPOD_MAPPING["chest"]
-            data = self.nilspod.xs(sensor_id, level=0, axis=1)
-            return data[["ecg"]]
 
     @property
     def pep(self) -> pd.DataFrame:
@@ -570,12 +558,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def face_video_path(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/face/processed/video_face_{participant_id.lower()}_{condition}.mp4")
@@ -583,7 +571,7 @@ class MicroBaseDataset(Dataset):
 
     @property
     def face_video_path_sliced(self) -> Path:
-        if self.is_single(["subject", "condition", "phase"]):
+        if self.is_single(["participant", "condition", "phase"]):
             participant_id = self.subject
             condition = self.condition
             phase = self.phase
@@ -592,7 +580,7 @@ class MicroBaseDataset(Dataset):
                 f"video/face/cleaned/video_face_{participant_id}_{condition}_sliced_{phase.lower()}.mp4"
             )
             return path
-        elif self.is_single(["subject", "condition"]):
+        elif self.is_single(["participant", "condition"]):
             participant_id = self.subject
             condition = self.condition
             path = _build_data_path(self.base_path, participant_id, condition)
@@ -603,7 +591,7 @@ class MicroBaseDataset(Dataset):
 
     @property
     def timelog_video(self):
-        if self.is_single(["subject", "condition"]):
+        if self.is_single(["participant", "condition"]):
             timelog_all = pd.read_excel(self.data_tabular_path.joinpath("_extras/raw/video_labels.xlsx"))
             timelog_all = timelog_all.set_index(["subject", "condition"])
             timelog_all = timelog_all.drop(columns="Notes")
@@ -615,12 +603,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def body_video_path(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/raw/video_body_{participant_id.lower()}_{condition}.mp4")
@@ -628,12 +616,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def diarization(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/processed/diarization_{participant_id.lower()}_{condition}.csv")
@@ -641,12 +629,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def trim_to_talk(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(
@@ -656,12 +644,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def trim_with_sp_dia(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/processed/trimmed_sp_dia_audio_{participant_id.lower()}_{condition}.wav")
@@ -669,12 +657,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def transcript(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/processed/transcript_{participant_id.lower()}_{condition}.txt")
@@ -682,12 +670,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def speech_features(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/processed/speech_features{participant_id.lower()}_{condition}.csv")
@@ -695,12 +683,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def speech_sentiment(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/processed/speech_sentiment{participant_id.lower()}_{condition}.csv")
@@ -708,12 +696,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def word_count(self) -> Path:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             raise ValueError("Video can only be accessed for a single participant in a single condition!")
         if self.is_single("phase"):
             raise ValueError("Video can only be accessed for all phases!")
 
-        participant_id = self.index["subject"][0]
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         path = _build_data_path(self.base_path, participant_id, condition)
         path = path.joinpath(f"video/body/processed/word_count{participant_id.lower()}_{condition}.csv")
@@ -721,12 +709,12 @@ class MicroBaseDataset(Dataset):
 
     @property
     def timelog_path(self) -> Path:
-        participant_id = self.index["subject"][0]
+        if not self.is_single(["participant", "condition"]):
+            raise ValueError("Timelog path can only be accessed for a single participant in a single condition!")
+
+        participant_id = self.index["participant"][0]
         condition = self.index["condition"][0]
-        path = self.base_path.joinpath(f"data_per_subject/{participant_id}/{condition}")
-        path = path.joinpath(f"timelog/cleaned/{participant_id}_{condition}_processed_phases_timelog.csv")
-        path = path.joinpath(f"video/body/processed/video_body_{participant_id.lower()}_{condition}.mp4")
-        return path
+        return _build_timelog_path(self.base_path, participant_id, condition)
 
     @property
     def expected_files_list(self) -> pd.DataFrame:
@@ -745,6 +733,20 @@ class MicroBaseDataset(Dataset):
             file_overview.to_csv(output_path)
         return file_overview
 
+    def _assert_single_phase(self, data_name: str) -> None:
+        # count the rows, as "is_single" treats duplicated rows as one
+        if len(self.index) != 1:
+            raise ValueError(
+                f"{data_name} is only available per phase, i.e. for a single participant, condition, and phase. "
+                'Iterate over the phases, e.g. `for subset in dataset.groupby(["participant", "condition", "phase"])`.'
+            )
+        phase = self.index["phase"].iloc[0]
+        if phase not in (self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE):
+            raise ValueError(
+                f"{data_name} cannot be accessed, as '{phase}' is not a phase with phase_fine={self.phase_fine}. "
+                "Rebuild the index with `set_params(subset_index=None)`."
+            )
+
     def _get_biopac_data(
         self,
         participant_id: str,
@@ -757,14 +759,7 @@ class MicroBaseDataset(Dataset):
         else:
             data, fs = _load_biopac_data(self.base_path, participant_id, condition, start_time)
 
-        if phase == "all":
-            return data, fs
-        # cut biopac data to specified phase
-        timelog = self.timelog
-        phase_start = timelog[phase]["start"].iloc[0]
-        phase_end = timelog[phase]["end"].iloc[0]
-        data = data.loc[phase_start:phase_end]
-        return data, fs
+        return self._cut_to_phases(data, phase), fs
 
     def _get_nilspod_data(self, subject_id: str, condition: str, phase: str) -> pd.DataFrame:
         # if phase is None, return all data
@@ -788,21 +783,10 @@ class MicroBaseDataset(Dataset):
             end = phase_end + pd.Timedelta(minutes=10)
             data = data.loc[start:end]
             return data
-        elif phase == "all":
-            timelog = self.timelog
-            phase_start = timelog["Pause_1"]["start"][0]
-            phase_end = timelog["Pause_5"]["end"][0]
-            data = data.loc[phase_start:phase_end]
-            return data
         elif phase is None:
             return data
         else:
-            # cut data to specified phase
-            timelog = self.timelog
-            phase_start = timelog[phase]["start"][0]
-            phase_end = timelog[phase]["end"][0]
-            data = data.loc[phase_start:phase_end]
-            return data
+            return self._cut_to_phases(data, phase)
 
     def _get_radar_data(self, participant_id: str, condition: str, phase: str) -> tuple[DataFrame, float]:
         if self.use_cache:
@@ -810,313 +794,37 @@ class MicroBaseDataset(Dataset):
         else:
             data, fs = _load_radar_data(self.base_path, participant_id, condition)
 
-        if phase == "all":
-            timelog = self.timelog
-            phase_start = timelog["Pause_1"]["start"][0]
-            phase_end = timelog["Pause_5"]["end"][0]
-            data = data.loc[phase_start:phase_end]
-            return data, fs
-        # cut radar data to specified phase
+        return self._cut_to_phases(data, phase), fs
+
+    def _cut_to_phases(self, data: pd.DataFrame, phase: str) -> pd.DataFrame:
+        """Cut data to one phase or, for ``phase="all"``, from the start of "Prep" to the end of "Pause_5"."""
+        first_phase, last_phase = ("Prep", "Pause_5") if phase == "all" else (phase, phase)
         timelog = self.timelog
-        phase_start = timelog[phase]["start"][0]
-        phase_end = timelog[phase]["end"][0]
-        data = data.loc[phase_start:phase_end]
-        return data, fs
+        start, _ = self._get_phase_times(timelog, first_phase)
+        _, end = self._get_phase_times(timelog, last_phase)
+        if end < start:
+            raise ValueError(f"Phase '{last_phase}' ends before '{first_phase}' starts in the timelog!")
+        # copy, so that changes to the returned data do not reach the cached recording
+        return data.loc[start:end].copy()
 
-    def _get_timelog(self, participant_id: str, condition: str, phase: str) -> pd.DataFrame:
-        timelog = _load_timelog(self.base_path, participant_id, condition, phase, self.phase_fine)
-        return self._validate_timelog_timestamps(timelog)
-
-    def _get_timelog_video(self, participant_id: str, condition: str) -> pd.DataFrame:
-        from empkins_io.datasets.d03.micro_gapvii.helper import _load_timelog_video
-
-        return _load_timelog_video(self.base_path, participant_id, condition)
+    @staticmethod
+    def _get_phase_times(timelog: pd.DataFrame, phase: str) -> tuple[pd.Timestamp, pd.Timestamp]:
+        """Get start and end of a phase and check that they can be used to cut data."""
+        if phase not in timelog.columns.get_level_values(0):
+            raise ValueError(f"Phase '{phase}' is missing in the timelog!")
+        start = timelog[phase]["start"].iloc[0]
+        end = timelog[phase]["end"].iloc[0]
+        if pd.isna(start) or pd.isna(end):
+            raise ValueError(f"Phase '{phase}' has no start or end time in the timelog!")
+        if end < start:
+            raise ValueError(f"Phase '{phase}' ends before it starts in the timelog!")
+        return start, end
 
     def _get_timelog(self, participant_id: str, condition: str, phase: str) -> pd.DataFrame:
         return _load_timelog(self.base_path, participant_id, condition, phase, self.phase_fine)
 
     # does this make sense? prefer to return the whole timelog everytime
     def _all_phases_selected(self) -> bool:
-        # check if all phases are selected
-        all_phases_fine = self.phase_fine and (len(self.index["phase"]) == len(self.PHASE_FINE))
-        all_phases_coarse = not self.phase_fine and (len(self.index["phase"]) == len(self.PHASE_COARSE))
-        return all_phases_fine or all_phases_coarse
-
-    def _validate_timelog_timestamps(self, timelog):
-        timelog = timelog.stack().T.reset_index()
-        # Define the order of the phases
-        phase_order = self.PHASES_FINE
-        # Convert 'phase' to a categorical type with the defined order
-        timelog["phase"] = pd.Categorical(timelog["phase"], categories=phase_order, ordered=True)
-        # Sort the DataFrame by the 'phase' column
-        timelog = timelog.sort_values("phase")
-
-        # Shift the 'start' column to get the 'next_start' value for each phase
-        timelog[("time", "next_start")] = timelog[("time", "start")].shift(-1)
-
-        # Where the 'end' of the current phase is greater than the 'next_start', adjust the 'end'
-        timelog.loc[timelog[("time", "end")] > timelog[("time", "next_start")], ("time", "end")] = timelog[
-            ("time", "next_start")
-        ] - pd.Timedelta(seconds=3)
-        timelog = timelog.set_index("phase")
-        timelog = timelog[[("time", "start"), ("time", "end")]].stack().T
-
-        return timelog
-
-    # def _get_opendbm_facial_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_opendbm_facial_data(
-    #             self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-    #         )
-    #     return load_opendbm_facial_data(
-    #         self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-    #     )
-    #
-    # def _get_opendbm_acoustic_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_opendbm_acoustic_data(
-    #             self.base_path, subject_id, condition, self.sampling_rate_audio, self.opendbm_suffix
-    #         )
-    #     return load_opendbm_acoustic_data(
-    #         self.base_path, subject_id, condition, self.sampling_rate_audio, self.opendbm_suffix
-    #     )
-    #
-    # def _get_opendbm_movement_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_opendbm_movement_data(
-    #             self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-    #         )
-    #     return load_opendbm_movement_data(
-    #         self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-    #     )
-    #
-    # def _get_opendbm_acoustic_seg_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_opendbm_acoustic_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-    #     return load_opendbm_acoustic_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-    #
-    # def _get_opendbm_audio_seg_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_opendbm_audio_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-    #     return load_opendbm_audio_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-    #
-    # def _get_opendbm_facial_tremor_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_opendbm_facial_tremor_data(
-    #             self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-    #         )
-    #     return load_opendbm_facial_tremor_data(
-    #         self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-    #     )
-    #
-    # def _get_opendbm_pitch_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     return get_opendbm_pitch_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-    #
-    # def _get_opendbm_eyeblink_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     return get_opendbm_eyeblink_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-    #
-    # def _get_speaker_diarization(self, subject_id: str, condition: str) -> pd.DataFrame:
-    #     if self.use_cache:
-    #         return _cached_load_speaker_diarization(self.base_path, subject_id, condition)
-    #     return load_speaker_diarization(self.base_path, subject_id, condition)
-
-    # @cached_property
-    # def opendbm_facial_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         data = self._get_opendbm_facial_data(subject_id, condition)
-    #
-    #         # TODO add support for phases
-    #         if self.is_single(None):
-    #            phase = self.index["phase"].unique()[0]
-    #         else:
-    #            phase = "total"
-    #
-    #         times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #         data = data.loc[times[0] : times[1]]
-    #
-    #         if self.normalize_video_time:
-    #             data.index -= data.index[0]
-    #
-    #         return data
-    #
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @property
-    def opendbm_derived_features(self) -> pd.DataFrame:
-        if self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-
-            data = get_opendbm_derived_features(self.base_path, subject_id, condition, self.opendbm_suffix)
-            return data
-
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    # @cached_property
-    # def opendbm_acoustic_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         data = self._get_opendbm_acoustic_data(subject_id, condition)
-    #         data = apply_diarization_aco(data, self.speaker_diarization, self.sampling_rate_audio)
-    #
-    #         if self.is_single(None):
-    #             phase = self.index["phase"].unique()[0]
-    #         else:
-    #             phase = "total"
-    #
-    #         times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #         data = data.loc[times[0] : times[1]]
-    #
-    #         if self.normalize_video_time:
-    #             data.index -= data.index[0]
-    #
-    #         data = data.loc[data["diarization"], :]
-    #         data = data.drop(["diarization"], axis=1)
-    #         return data
-    #
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @cached_property
-    # def opendbm_movement_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         data = self._get_opendbm_movement_data(subject_id, condition)
-    #
-    #         if self.is_single(None):
-    #             phase = self.index["phase"].unique()[0]
-    #         else:
-    #             phase = "total"
-    #
-    #         times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #         data = data.loc[times[0] : times[1]]
-    #
-    #         if self.normalize_video_time:
-    #             data.index -= data.index[0]
-    #
-    #         return data
-    #
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @cached_property
-    # def opendbm_acoustic_seg_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         try:
-    #             data = self._get_opendbm_acoustic_seg_data(subject_id, condition)
-    #             data = apply_diarization_aco_seg(data, self.speaker_diarization, self.sampling_rate_audio)
-    #
-    #             if self.is_single(None):
-    #                 phase = self.index["phase"].unique()[0]
-    #             else:
-    #                 phase = "total"
-    #
-    #             times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #             data = data.loc[(data["start_time"] >= times[0]) & (data["end_time"] <= times[1])]
-    #
-    #             if self.normalize_video_time:
-    #                 data.index -= data.index[0]
-    #         except Exception as e:
-    #             print(f"loading acoustic_seg opendbm data failed for phase {phase}: {e}")
-    #
-    #         return data
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @cached_property
-    # def opendbm_audio_seg_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         try:
-    #             data = self._get_opendbm_audio_seg_data(subject_id, condition)
-    #
-    #             if self.is_single(None):
-    #                 phase = self.index["phase"].unique()[0]
-    #             else:
-    #                 phase = "total"
-    #
-    #             times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #             data = data.loc[(data["start"] > times[0]) & (data["stop"] < times[1])]
-    #             if self.normalize_video_time:
-    #                 data.index -= data.index[0]
-    #         except Exception as e:
-    #             print(f"loading audio_seg opendbm data failed for phase {phase}: {e}")
-    #
-    #         return data
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @cached_property
-    # def opendbm_facial_tremor_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         data = self._get_opendbm_facial_tremor_data(subject_id, condition)
-    #
-    #         if self.is_single(None):
-    #             phase = self.index["phase"].unique()[0]
-    #         else:
-    #             phase = "total"
-    #
-    #         times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #
-    #         try:
-    #             data = data.loc[times[0] : times[1]]
-    #             if self.normalize_video_time:
-    #                 data.index -= data.index[0]
-    #         except Exception as e:
-    #             print(f"warning: cutting facial tremor data failed (data shape: {data.shape}):", e)
-    #
-    #         return data
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @property
-    # def opendbm_pitch_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         return self._get_opendbm_pitch_data(subject_id, condition)
-    #
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @property
-    # def opendbm_eyeblink_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         return self._get_opendbm_eyeblink_data(subject_id, condition)
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @property
-    # def opendbm_eyeblink_ear_data(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         data = self._get_opendbm_eyeblink_data(subject_id, condition)
-    #         if len(data.index) != 0:
-    #             fps = data.at[0, "fps"]
-    #             data.index = data["mov_blinkframes"] / fps
-    #             data.index.name = "time [s]"
-    #             if self.is_single(None):
-    #                 phase = self.index["phase"].unique()[0]
-    #             else:
-    #                 phase = "total"
-    #             times = get_times_for_video(self.base_path, subject_id, condition, phase)
-    #             data = data.loc[times[0] : times[1]]
-    #
-    #         data = data.drop(["vid_dur", "fps", "mov_blinkframes", "mov_blinkdur", "dbm_master_url"], axis=1)
-    #         return data
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-    #
-    # @cached_property
-    # def speaker_diarization(self) -> pd.DataFrame:
-    #     if self.is_single(None) or self.is_single(["subject", "condition"]):
-    #         subject_id = self.index["subject"][0]
-    #         condition = self.index["condition"][0]
-    #         data = self._get_speaker_diarization(subject_id, condition)
-    #         return data
-    #
-    #     raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
+        # compare the names, as the number of rows does not reveal duplicated or missing phases
+        expected = self.PHASES_FINE if self.phase_fine else self.PHASES_COARSE
+        return sorted(self.index["phase"]) == sorted(expected)

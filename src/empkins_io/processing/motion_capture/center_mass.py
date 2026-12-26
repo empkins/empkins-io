@@ -28,6 +28,8 @@ class CenterOfMassProcessor(_BaseMotionCaptureProcessor):
             ``CenterOfMassData`` instance with data corrected for positional displacement drift
 
         """
+        if filter_params is None:
+            filter_params = {}
         com_data = deepcopy(self.data_dict[key])
         data = com_data.data
 

@@ -156,10 +156,10 @@ class CalcData(_BaseMotionCaptureDataFormat):
         if encode:
             fp.write(self._header_str.encode("utf8"))
             fp.write(
-                self.data.to_csv(
-                    float_format="%.4f", sep="\t", header=False, index=False, line_terminator=" \n"
-                ).encode("utf8")
+                self.data.to_csv(float_format="%.4f", sep="\t", header=False, index=False, lineterminator=" \n").encode(
+                    "utf8"
+                )
             )
         else:
             fp.write(self._header_str)
-            fp.write(self.data.to_csv(float_format="%.4f", sep="\t", header=False, index=False, line_terminator=" \n"))
+            fp.write(self.data.to_csv(float_format="%.4f", sep="\t", header=False, index=False, lineterminator=" \n"))
