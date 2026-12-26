@@ -30,8 +30,9 @@ PATH_PROPERTIES = [
 def _default_times() -> dict[str, tuple[int, int]]:
     """Return start and end (seconds after ``ORIGIN``) of all timelog phases; 60 s per phase, 10 s gaps."""
     times = {phase: (i * 70, i * 70 + 60) for i, phase in enumerate(MicroBaseDataset.PHASES_FINE)}
-    times["Talk"] = times["Talk_1"]
-    times["Math"] = times["Math_1"]
+    # the coarse phases contain their parts and the pause in between ("Pause_2" and "Pause_4")
+    times["Talk"] = (times["Talk_1"][0], times["Talk_2"][1])
+    times["Math"] = (times["Math_1"][0], times["Math_2"][1])
     return times
 
 
@@ -210,7 +211,9 @@ def test_all_phases_are_cut_from_prep_to_pause_5(base_path, device, phase_fine, 
 
 
 @pytest.mark.parametrize("use_cache", [True, False])
-@pytest.mark.parametrize(("phase_fine", "phase"), [(False, "Talk"), (False, "Pause_2"), (True, "Talk_2")])
+@pytest.mark.parametrize(
+    ("phase_fine", "phase"), [(False, "Talk"), (False, "Math"), (False, "Pause_2"), (True, "Talk_2")]
+)
 @pytest.mark.parametrize("device", DEVICES)
 def test_single_phase_cut(base_path, device, phase_fine, phase, use_cache):
     data = getattr(_single_phase(base_path, phase, phase_fine=phase_fine, use_cache=use_cache), device)
@@ -312,6 +315,46 @@ def test_no_warning_without_overlap(base_path, changes, phase_fine):
         warnings.simplefilter("error", UserWarning)
         _ = _all_phases(base_path, phase_fine=phase_fine).timelog
         _ = _single_phase(base_path, "Prep", phase_fine=phase_fine).timelog
+
+
+@pytest.mark.parametrize("phase", [None, "Talk", "Pause_2", "Math", "Pause_4"])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},  # pauses strictly inside their parent phase
+        {"Pause_2": (140, 270), "Pause_4": (490, 620)},  # pauses sharing a boundary with their parent phase
+    ],
+)
+def test_nested_pauses_do_not_warn(base_path, changes, phase):
+    _write_timelog(base_path, "VP_001", "tsst", {**_default_times(), **changes})
+    subset = _all_phases(base_path) if phase is None else _single_phase(base_path, phase)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        _ = subset.timelog
+
+
+@pytest.mark.parametrize("phase", [None, "Prep"])
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        # pauses which only partly overlap their parent phase
+        ({"Pause_2": (210, 345)}, "'Talk' ends after the start of 'Pause_2'"),
+        ({"Pause_2": (135, 270)}, "'Pause_2' ends after the start of 'Talk'"),
+        ({"Pause_4": (490, 625)}, "'Math' ends after the start of 'Pause_4'"),
+        # the parent phase is compared with the next phase which is not nested
+        ({"Talk": (140, 360)}, "'Talk' ends after the start of 'Pause_3'"),
+        ({"Math": (420, 640)}, "'Math' ends after the start of 'Pause_5'"),
+        # no other nesting is expected
+        ({"Talk": (140, 420)}, "'Talk' ends after the start of 'Pause_3'"),
+        ({"Pause_3": (290, 330)}, "'Talk' ends after the start of 'Pause_3'"),
+    ],
+)
+def test_unexpected_overlap_of_coarse_phases_warns(base_path, changes, message, phase):
+    _write_timelog(base_path, "VP_001", "tsst", {**_default_times(), **changes})
+    subset = _all_phases(base_path) if phase is None else _single_phase(base_path, phase)
+    with pytest.warns(UserWarning) as record:
+        _ = subset.timelog
+    assert [str(w.message) for w in record] == [f"Overlapping phases in timelog: {message}."]
 
 
 @pytest.mark.parametrize("use_cache", [True, False])

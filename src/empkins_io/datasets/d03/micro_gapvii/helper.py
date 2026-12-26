@@ -27,6 +27,10 @@ from pandas import DataFrame
 from tpcp import Dataset
 
 
+# pauses which are part of a coarse phase, mapped to this parent phase
+_EXPECTED_NESTING = {"Pause_2": "Talk", "Pause_4": "Math"}
+
+
 def _build_data_path(base_path: path_t, participant_id: str, condition: str) -> Path:
     data_path = base_path.joinpath(f"data_per_subject/{participant_id}/{condition}")
     assert data_path.exists()
@@ -102,11 +106,22 @@ def _load_timelog(
 
 
 def _warn_overlapping_phases(timelog: pd.DataFrame) -> None:
-    """Warn if a phase ends after the start of the next phase (ordered by start time)."""
+    """Warn if a phase ends after the start of the next phase (ordered by start time).
+
+    A pause lying fully within its parent phase (see ``_EXPECTED_NESTING``) is expected and skipped, so that the parent
+    phase is compared with the next phase which is not nested.
+    """
     times = pd.DataFrame(
         {key: pd.to_datetime(timelog.xs(key, axis=1, level="start_end").iloc[0], utc=True) for key in ["start", "end"]}
     )
-    times = times.dropna(subset="start").sort_values("start", kind="stable")
+    nested = [
+        pause
+        for pause, parent in _EXPECTED_NESTING.items()
+        if {pause, parent} <= set(times.index)
+        and times.loc[pause, "start"] >= times.loc[parent, "start"]
+        and times.loc[pause, "end"] <= times.loc[parent, "end"]
+    ]
+    times = times.drop(index=nested).dropna(subset="start").sort_values("start", kind="stable")
     overlaps = times["end"] > times["start"].shift(-1)
     messages = [
         f"'{phase}' ends after the start of '{next_phase}'"
