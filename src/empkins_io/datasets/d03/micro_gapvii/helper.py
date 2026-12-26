@@ -55,8 +55,11 @@ def _build_data_path(base_path: path_t, participant_id: str, condition: str) -> 
 
 
 def _build_timelog_path(base_path: path_t, participant_id: str, condition: str) -> Path:
-    data_path = _build_data_path(base_path, participant_id=participant_id, condition=condition)
-    return data_path.joinpath(f"timelog/processed/{participant_id}_{condition}_processed_timelog.csv")
+    # does not require the folder to exist; loading a missing file raises a FileNotFoundError
+    return base_path.joinpath(
+        f"data_per_subject/{participant_id}/{condition}/timelog/processed/"
+        f"{participant_id}_{condition}_processed_timelog.csv"
+    )
 
 
 def _load_biopac_data(

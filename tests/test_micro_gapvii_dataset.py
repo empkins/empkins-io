@@ -1,5 +1,6 @@
 """Data access of the micro GAPVII dataset on synthetic folders with replaced signal loaders."""
 
+import shutil
 import warnings
 from functools import lru_cache
 from pathlib import Path
@@ -740,3 +741,17 @@ def test_phase_of_the_other_granularity_raises(base_path, monkeypatch, name, pha
     _forbid_loading(monkeypatch)
     with pytest.raises(ValueError, match=rf"'{phase}' is not .*set_params\(subset_index=None\)"):
         getattr(subset, name)
+
+
+@pytest.mark.parametrize("missing", ["folder", "file"])
+def test_timelog_path_does_not_require_the_file(base_path, missing):
+    subset = _single_phase(base_path)
+    expected = base_path / "data_per_subject/VP_001/tsst/timelog/processed/VP_001_tsst_processed_timelog.csv"
+    if missing == "folder":
+        shutil.rmtree(base_path / "data_per_subject/VP_001/tsst")
+    else:
+        expected.unlink()
+
+    assert subset.timelog_path == expected
+    with pytest.raises(FileNotFoundError, match="VP_001_tsst_processed_timelog.csv"):
+        _ = subset.timelog
