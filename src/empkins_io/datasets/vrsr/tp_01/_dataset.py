@@ -59,7 +59,7 @@ class VrsrDataset(Dataset):
             raise ValueError("Dataset is not single-subject dataset!")
 
         if self.use_cache:
-            return _cached_load_ecg_data(self.base_path, self.subject)
+            return _cached_load_ecg_data(self.base_path, self.subject).copy(deep=True)
         return _load_ecg_data(self.base_path, self.subject)
 
     @property

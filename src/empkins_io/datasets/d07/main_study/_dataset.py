@@ -24,8 +24,6 @@ class D07MainStudyDataset(Dataset):
 
     SUBSETS_NO_MOCAP: ClassVar[Sequence[tuple[str, str, str]]] = []
 
-    data_to_exclude: Sequence[str]
-
     CONDITIONS: ClassVar[Sequence[str]] = ["Control", "Gert"]
     PHASE_MAPPER: ClassVar[dict[str, str]] = {
         "Sockentest": "sock_test",
@@ -55,9 +53,16 @@ class D07MainStudyDataset(Dataset):
         self.exclude_missing = exclude_missing
         self.use_cache = use_cache
 
-        self.data_to_exclude = self._find_data_to_exclude()
-
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+
+    @property
+    def data_to_exclude(self) -> Sequence[str | tuple[str, ...]]:
+        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``.
+
+        The index is cached in ``subset_index``; use ``set_params(subset_index=None)`` or a new instance to
+        rebuild it.
+        """
+        return self._find_data_to_exclude()
 
     def create_index(self) -> pd.DataFrame:
         p_ids = [
