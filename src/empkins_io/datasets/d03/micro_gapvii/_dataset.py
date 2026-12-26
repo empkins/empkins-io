@@ -774,10 +774,25 @@ class MicroBaseDataset(Dataset):
         """Cut data to one phase or, for ``phase="all"``, from the start of "Prep" to the end of "Pause_5"."""
         first_phase, last_phase = ("Prep", "Pause_5") if phase == "all" else (phase, phase)
         timelog = self.timelog
-        start = timelog[first_phase]["start"].iloc[0]
-        end = timelog[last_phase]["end"].iloc[0]
+        start, _ = self._get_phase_times(timelog, first_phase)
+        _, end = self._get_phase_times(timelog, last_phase)
+        if end < start:
+            raise ValueError(f"Phase '{last_phase}' ends before '{first_phase}' starts in the timelog!")
         # copy, so that changes to the returned data do not reach the cached recording
         return data.loc[start:end].copy()
+
+    @staticmethod
+    def _get_phase_times(timelog: pd.DataFrame, phase: str) -> tuple[pd.Timestamp, pd.Timestamp]:
+        """Get start and end of a phase and check that they can be used to cut data."""
+        if phase not in timelog.columns.get_level_values(0):
+            raise ValueError(f"Phase '{phase}' is missing in the timelog!")
+        start = timelog[phase]["start"].iloc[0]
+        end = timelog[phase]["end"].iloc[0]
+        if pd.isna(start) or pd.isna(end):
+            raise ValueError(f"Phase '{phase}' has no start or end time in the timelog!")
+        if end < start:
+            raise ValueError(f"Phase '{phase}' ends before it starts in the timelog!")
+        return start, end
 
     def _get_timelog(self, participant_id: str, condition: str, phase: str) -> pd.DataFrame:
         return _load_timelog(self.base_path, participant_id, condition, phase, self.phase_fine)

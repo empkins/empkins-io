@@ -473,3 +473,42 @@ def test_all_phases_in_any_order(base_path, device, phase_fine):
     n_phases = len(MicroBaseDataset.PHASES_FINE if phase_fine else MicroBaseDataset.PHASES_COARSE)
     subset = dataset[list(range(n_phases))[::-1]]
     assert _range(getattr(subset, device)) == _expected_range(0, 9 * 70 + 60)
+
+
+@pytest.mark.filterwarnings("ignore:Overlapping phases")
+@pytest.mark.parametrize(
+    ("phase", "broken", "times", "message"),
+    [
+        ("Talk", "Talk", None, "'Talk' is missing"),
+        ("Talk", "Talk", (None, 340), "'Talk' has no start or end time"),
+        ("Talk", "Talk", (140, None), "'Talk' has no start or end time"),
+        ("Talk", "Talk", (340, 140), "'Talk' ends before it starts"),
+        (None, "Prep", None, "'Prep' is missing"),
+        (None, "Prep", (0, None), "'Prep' has no start or end time"),
+        (None, "Pause_5", None, "'Pause_5' is missing"),
+        (None, "Pause_5", (None, 690), "'Pause_5' has no start or end time"),
+        (None, "Pause_5", (690, 630), "'Pause_5' ends before it starts"),
+        (None, "Pause_5", (-40, -20), "'Pause_5' ends before 'Prep' starts"),
+    ],
+)
+@pytest.mark.parametrize("device", DEVICES)
+def test_unusable_phase_for_the_cut_raises(base_path, device, phase, broken, times, message):
+    all_times = _default_times()
+    if times is None:
+        del all_times[broken]
+    else:
+        all_times[broken] = times
+    _write_timelog(base_path, "VP_001", "tsst", all_times)
+    subset = _all_phases(base_path) if phase is None else _single_phase(base_path, phase)
+    with pytest.raises(ValueError, match=message):
+        getattr(subset, device)
+
+
+@pytest.mark.parametrize(("phase", "expected"), [(None, (0, 690)), ("Talk", (140, 340))])
+@pytest.mark.parametrize("device", DEVICES)
+def test_unrelated_incomplete_phases_are_accepted(base_path, device, phase, expected):
+    times = {**_default_times(), "Pause_1": (70, None), "Pause_3": (None, 410)}
+    del times["Math"]
+    _write_timelog(base_path, "VP_001", "tsst", times)
+    subset = _all_phases(base_path) if phase is None else _single_phase(base_path, phase)
+    assert _range(getattr(subset, device)) == _expected_range(*expected)
