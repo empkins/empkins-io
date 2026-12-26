@@ -10,38 +10,17 @@ from biopsykit.utils.dataframe_handling import multi_xs, wide_to_long
 from biopsykit.utils.file_handling import get_subject_dirs
 from empkins_io.datasets.d03._utils.dataset_utils import get_cleaned_openpose_data
 from empkins_io.datasets.d03.macro_prestudy.helper import (
-    apply_diarization_aco,
-    apply_diarization_aco_seg,
-    compress_opendbm_data,
-    extract_opendbm_data,
     get_audio_path,
-    get_opendbm_derived_features,
-    get_opendbm_eyeblink_data,
-    get_opendbm_pitch_data,
     get_times_for_mocap,
-    get_times_for_video,
     get_video_path,
     load_mocap_data,
-    load_opendbm_acoustic_data,
-    load_opendbm_acoustic_seg_data,
-    load_opendbm_audio_seg_data,
-    load_opendbm_facial_data,
-    load_opendbm_facial_tremor_data,
-    load_opendbm_movement_data,
     load_speaker_diarization,
-    write_file_to_opendbm_tar,
 )
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import SyncDataNotFoundError
 from tpcp import Dataset
 
 _cached_load_mocap_data = lru_cache(maxsize=4)(load_mocap_data)
-_cached_load_opendbm_facial_data = lru_cache(maxsize=4)(load_opendbm_facial_data)
-_cached_load_opendbm_acoustic_data = lru_cache(maxsize=4)(load_opendbm_acoustic_data)
-_cached_load_opendbm_movement_data = lru_cache(maxsize=4)(load_opendbm_movement_data)
-_cached_load_opendbm_acoustic_seg_data = lru_cache(maxsize=4)(load_opendbm_acoustic_seg_data)
-_cached_load_opendbm_audio_seg_data = lru_cache(maxsize=4)(load_opendbm_audio_seg_data)
-_cached_load_opendbm_facial_tremor_data = lru_cache(maxsize=4)(load_opendbm_facial_tremor_data)
 _cached_load_speaker_diarization = lru_cache(maxsize=4)(load_speaker_diarization)
 
 
@@ -54,13 +33,10 @@ class MacroPreStudyDataset(Dataset):
     exclude_without_mocap: bool
     exclude_diarization_failed: bool
     normalize_mocap_time: bool
-    normalize_video_time: bool
     normalize_openpose_time: bool
     use_cache: bool
-    opendbm_suffix: str
     _sampling_rate: float = 1.0 / 0.017
     _sampling_rate_video: float = 25  # frames per second
-    _sampling_rate_audio: float = 1000  # down sampled fs of extracted features in opendbm
     _sample_times: tuple[int] = (-20, -1, 0, 10, 20, 45)
 
     def __init__(  # noqa: PLR0913
@@ -72,10 +48,9 @@ class MacroPreStudyDataset(Dataset):
         exclude_diarization_failed: bool = False,
         exclude_without_openpose: bool = True,
         normalize_mocap_time: bool = True,
-        normalize_video_time: bool = True,
+        *,
         normalize_openpose_time: bool = True,
         use_cache: bool = True,
-        opendbm_suffix: str | None = None,
     ):
         # ensure pathlib
         self.base_path = base_path
@@ -85,8 +60,6 @@ class MacroPreStudyDataset(Dataset):
         self.use_cache = use_cache
         self.normalize_mocap_time = normalize_mocap_time
         self.normalize_openpose_time = normalize_openpose_time
-        self.normalize_video_time = normalize_video_time
-        self.opendbm_suffix = opendbm_suffix
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
 
     def create_index(self):
@@ -125,10 +98,6 @@ class MacroPreStudyDataset(Dataset):
     @property
     def sampling_rate_video(self) -> float:
         return self._sampling_rate_video
-
-    @property  # down sampled fs of extracted features in opendbm
-    def sampling_rate_audio(self) -> float:
-        return self._sampling_rate_audio
 
     @property
     def sample_times(self) -> Sequence[int]:
@@ -182,179 +151,6 @@ class MacroPreStudyDataset(Dataset):
         if self.normalize_mocap_time:
             data.index -= data.index[0]
         return data
-
-    @cached_property
-    def opendbm_facial_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            data = self._get_opendbm_facial_data(subject_id, condition)
-
-            phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-
-            times = get_times_for_video(self.base_path, subject_id, condition, phase)
-            data = data.loc[times[0] : times[1]]
-
-            if self.normalize_video_time:
-                data.index -= data.index[0]
-
-            return data
-
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @property
-    def opendbm_derived_features(self) -> pd.DataFrame:
-        if self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-
-            feature_list = []
-            for phase in self.index["phase"].unique():
-                data = get_opendbm_derived_features(self.base_path, subject_id, condition, phase, self.opendbm_suffix)
-                feature_list.append(data)
-            feature_data = pd.concat(feature_list, axis=0)
-
-            return feature_data
-
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @cached_property
-    def opendbm_acoustic_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            data = self._get_opendbm_acoustic_data(subject_id, condition)
-            data = apply_diarization_aco(data, self.speaker_diarization, self.sampling_rate_audio)
-
-            phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-
-            times = get_times_for_video(self.base_path, subject_id, condition, phase)
-            data = data.loc[times[0] : times[1]]
-
-            if self.normalize_video_time:
-                data.index -= data.index[0]
-
-            data = data.loc[data["diarization"], :]
-            data = data.drop(["diarization"], axis=1)
-            return data
-
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @cached_property
-    def opendbm_movement_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            data = self._get_opendbm_movement_data(subject_id, condition)
-
-            phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-
-            times = get_times_for_video(self.base_path, subject_id, condition, phase)
-            data = data.loc[times[0] : times[1]]
-
-            if self.normalize_video_time:
-                data.index -= data.index[0]
-
-            return data
-
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @cached_property
-    def opendbm_acoustic_seg_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            try:
-                data = self._get_opendbm_acoustic_seg_data(subject_id, condition)
-                data = apply_diarization_aco_seg(data, self.speaker_diarization, self.sampling_rate_audio)
-
-                phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-
-                times = get_times_for_video(self.base_path, subject_id, condition, phase)
-                data = data.loc[(data["start_time"] >= times[0]) & (data["end_time"] <= times[1])]
-
-                if self.normalize_video_time:
-                    data.index -= data.index[0]
-            except ValueError as e:
-                print(f"loading acoustic_seg opendbm data failed for phase {phase}: {e}")
-
-            return data
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @cached_property
-    def opendbm_audio_seg_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            try:
-                data = self._get_opendbm_audio_seg_data(subject_id, condition)
-
-                phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-
-                times = get_times_for_video(self.base_path, subject_id, condition, phase)
-                data = data.loc[(data["start"] > times[0]) & (data["stop"] < times[1])]
-                if self.normalize_video_time:
-                    data.index -= data.index[0]
-            except ValueError as e:
-                print(f"loading audio_seg opendbm data failed for phase {phase}: {e}")
-            return data
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @cached_property
-    def opendbm_facial_tremor_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            data = self._get_opendbm_facial_tremor_data(subject_id, condition)
-
-            phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-
-            times = get_times_for_video(self.base_path, subject_id, condition, phase)
-
-            try:
-                data = data.loc[times[0] : times[1]]
-                if self.normalize_video_time:
-                    data.index -= data.index[0]
-            except ValueError as e:
-                print(f"warning: cutting facial tremor data failed (data shape: {data.shape}):", e)
-
-            return data
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @property
-    def opendbm_pitch_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            return self._get_opendbm_pitch_data(subject_id, condition)
-
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @property
-    def opendbm_eyeblink_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            return self._get_opendbm_eyeblink_data(subject_id, condition)
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
-
-    @property
-    def opendbm_eyeblink_ear_data(self) -> pd.DataFrame:
-        if self.is_single(None) or self.is_single(["subject", "condition"]):
-            subject_id = self.index["subject"][0]
-            condition = self.index["condition"][0]
-            data = self._get_opendbm_eyeblink_data(subject_id, condition)
-            if len(data.index) != 0:
-                fps = data.loc[0, "fps"]
-                data.index = data["mov_blinkframes"] / fps
-                data.index.name = "time [s]"
-                phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-                times = get_times_for_video(self.base_path, subject_id, condition, phase)
-                data = data.loc[times[0] : times[1]]
-
-            data = data.drop(["vid_dur", "fps", "mov_blinkframes", "mov_blinkdur", "dbm_master_url"], axis=1)
-            return data
-        raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
 
     @cached_property
     def speaker_diarization(self) -> pd.DataFrame:
@@ -465,41 +261,6 @@ class MacroPreStudyDataset(Dataset):
 
         raise ValueError("Data can only be accessed for a single recording of a single participant in the subset")
 
-    def extract_opendbm_data(self, suffix: str | None = None):
-        subject_id = self.index["subject"][0]
-        condition = self.index["condition"][0]
-        return extract_opendbm_data(self.base_path, subject_id, condition, suffix)
-
-    def compress_opendbm_data(self, suffix: str | None = None):
-        subject_id = self.index["subject"][0]
-        condition = self.index["condition"][0]
-        return compress_opendbm_data(self.base_path, subject_id, condition, suffix)
-
-    def write_file_to_opendbm(
-        self,
-        data: pd.DataFrame,
-        data_type: str | None = None,
-        raw: bool | None = False,
-        derived: bool | None = False,
-        group: str | None = None,
-        subgroup: str | None = None,
-    ):
-        subject_id = self.index["subject"][0]
-        condition = self.index["condition"][0]
-        phase = self.index["phase"].unique()[0] if self.is_single(None) else "total"
-        write_file_to_opendbm_tar(
-            base_path=self.base_path,
-            subject_id=subject_id,
-            condition=condition,
-            data=data,
-            data_type=data_type,
-            raw=raw,
-            derived=derived,
-            phase=phase,
-            group=group,
-            subgroup=subgroup,
-        )
-
     def _apply_indices(self, data: pd.DataFrame) -> pd.DataFrame:
         data = data.join(self.condition_first).join(self.cortisol_non_responder)
         data = data.set_index(["condition_first", "non_responder"], append=True)
@@ -509,58 +270,6 @@ class MacroPreStudyDataset(Dataset):
         if self.use_cache:
             return _cached_load_mocap_data(self.base_path, subject_id, condition)
         return load_mocap_data(self.base_path, subject_id, condition)
-
-    def _get_opendbm_facial_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        if self.use_cache:
-            return _cached_load_opendbm_facial_data(
-                self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-            )
-        return load_opendbm_facial_data(
-            self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-        )
-
-    def _get_opendbm_acoustic_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        if self.use_cache:
-            return _cached_load_opendbm_acoustic_data(
-                self.base_path, subject_id, condition, self.sampling_rate_audio, self.opendbm_suffix
-            )
-        return load_opendbm_acoustic_data(
-            self.base_path, subject_id, condition, self.sampling_rate_audio, self.opendbm_suffix
-        )
-
-    def _get_opendbm_movement_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        if self.use_cache:
-            return _cached_load_opendbm_movement_data(
-                self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-            )
-        return load_opendbm_movement_data(
-            self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-        )
-
-    def _get_opendbm_acoustic_seg_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        if self.use_cache:
-            return _cached_load_opendbm_acoustic_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-        return load_opendbm_acoustic_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-
-    def _get_opendbm_audio_seg_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        if self.use_cache:
-            return _cached_load_opendbm_audio_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-        return load_opendbm_audio_seg_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-
-    def _get_opendbm_facial_tremor_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        if self.use_cache:
-            return _cached_load_opendbm_facial_tremor_data(
-                self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-            )
-        return load_opendbm_facial_tremor_data(
-            self.base_path, subject_id, condition, self.sampling_rate_video, self.opendbm_suffix
-        )
-
-    def _get_opendbm_pitch_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        return get_opendbm_pitch_data(self.base_path, subject_id, condition, self.opendbm_suffix)
-
-    def _get_opendbm_eyeblink_data(self, subject_id: str, condition: str) -> pd.DataFrame:
-        return get_opendbm_eyeblink_data(self.base_path, subject_id, condition, self.opendbm_suffix)
 
     def _get_speaker_diarization(self, subject_id: str, condition: str) -> pd.DataFrame:
         if self.use_cache:

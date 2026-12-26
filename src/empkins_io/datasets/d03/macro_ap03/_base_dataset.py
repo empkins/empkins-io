@@ -81,10 +81,18 @@ class MacroBaseDataset(Dataset):
         self.exclude_shorter_phases_body_video = exclude_shorter_phases_body_video
         self.exclude_dropped_out_participants = exclude_dropped_out_participants
 
-        self.data_to_exclude = self._find_data_to_exclude(exclude_complete_subjects_if_error)
         self.use_cache = use_cache
         self.verbose = verbose
         super().__init__(groupby_cols=groupby_cols, subset_index=subset_index)
+
+    @property
+    def data_to_exclude(self) -> Sequence[str | tuple[str, ...]]:
+        """Derive exclusions from the current parameters, also after ``set_params`` or ``clone``.
+
+        The index is cached in ``subset_index``; use ``set_params(subset_index=None)`` or a new instance to
+        rebuild it.
+        """
+        return self._find_data_to_exclude(self.exclude_complete_subjects_if_error)
 
     def create_index(self):
         overview_dataset = pd.read_csv(self.base_path.joinpath("overview_dataset.csv"))
