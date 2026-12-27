@@ -88,9 +88,9 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
     def _get_mocap_data_per_phase(
         self, subject_id: str, condition: str, phase: str_t, *, verbose: bool = True
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
-        data = self._get_mocap_data(subject_id, condition, verbose=verbose)
+        data, start = self._get_mocap_data(subject_id, condition, verbose=verbose)
         timelog = self.timelog_test
-        times = _get_times_for_mocap(timelog, phase)
+        times = _get_times_for_mocap(timelog, start, phase)
 
         if isinstance(phase, str):
             return data.loc[times.loc[phase, "start"] : times.loc[phase, "end"]]

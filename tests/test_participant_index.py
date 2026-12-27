@@ -1,7 +1,5 @@
 """All datasets identify participants by the index column ``participant``; tabular data on disk may use ``subject``."""
 
-from types import SimpleNamespace
-
 import pandas as pd
 import pytest
 
@@ -41,6 +39,7 @@ DATASETS = {
     "macro_base": lambda path: _macro(MacroBaseDataset, path),
     "macro_gait": lambda path: MacroStudyGaitDataset(path),
     "macro_tsst": lambda path: _macro(MacroStudyTsstDataset, path),
+    "macro_tsst_per_phase": lambda path: _macro(MacroStudyTsstDatasetPerPhase, path),
     "macro_prestudy": MacroPreStudyDataset,
     "micro_prestudy": MicroPreStudyDataset,
     "micro_gapvii": MicroBaseDataset,
@@ -68,15 +67,6 @@ def test_subject_property_is_deprecated_alias(base_path, name):
     subset = dataset.get_subset(participant=dataset.index["participant"].iloc[0])
     with pytest.warns(DeprecationWarning, match="use `participant` instead"):
         assert subset.subject == subset.participant
-
-
-def test_index_column_tsst_per_phase(base_path):
-    # the constructor currently raises a TypeError (independent of the index column), so only the index is tested
-    dataset = SimpleNamespace(
-        base_path=base_path, PHASES=["prep", "talk"], include_prep=False, CONDITIONS=["tsst"], data_to_exclude=[]
-    )
-    index = MacroStudyTsstDatasetPerPhase.create_index(dataset)
-    assert index.columns.tolist() == ["participant", "condition", "phase"]
 
 
 @pytest.mark.parametrize("cls", [RadarCardiaStudyDataset, RadarCardiaPreStudyHDataset])

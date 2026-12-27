@@ -35,6 +35,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         exclude_without_mocap: bool = True,
         exclude_with_arm_errors: bool = False,
         exclude_without_prep: bool = False,
+        exclude_without_gait_tests: bool = False,
         use_cache: bool = True,
         verbose: bool = True,
     ):
@@ -50,6 +51,7 @@ class MacroStudyTsstDataset(MacroBaseDataset):
             exclude_without_mocap=exclude_without_mocap,
             exclude_with_arm_errors=exclude_with_arm_errors,
             exclude_without_prep=exclude_without_prep,
+            exclude_without_gait_tests=exclude_without_gait_tests,
         )
 
     @property
