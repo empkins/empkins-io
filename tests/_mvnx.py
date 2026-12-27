@@ -34,7 +34,9 @@ def write_mvnx(path, start):
         ElementTree.SubElement(frames, "frame")
     for i in range(80):
         frame = ElementTree.SubElement(frames, "frame", time=str(i * 500), index=str(i), tc="", ms="")
-        for n in n_values:
-            ElementTree.SubElement(frame, "channel").text = " ".join([str(i)] * n)
+        for channel, n in enumerate(n_values):
+            # every value encodes its position: 100 * channel + component + frame / 100
+            values = [str(100 * channel + component + i / 100) for component in range(n)]
+            ElementTree.SubElement(frame, "channel").text = " ".join(values)
     path.parent.mkdir(parents=True, exist_ok=True)
     ElementTree.ElementTree(root).write(path)

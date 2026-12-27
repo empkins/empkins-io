@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `MacroStudyTsstDatasetPerPhase` (D03 macro_ap01) can be instantiated again; before, it raised a `TypeError` for `exclude_without_gait_tests`. `MacroStudyTsstDataset` now accepts this parameter (default `False`, index unchanged). ([#30](https://github.com/empkins/empkins-io/pull/30))
 - `mocap_data` of `MacroStudyTsstDataset` and `MacroStudyTsstDatasetPerPhase` (D03 macro_ap01) raised an `AttributeError` for every recording, because `MvnxData.start` was renamed to `start_time`. The recording start is converted from UTC to local time, as in macro_ap03. ([#30](https://github.com/empkins/empkins-io/pull/30))
 - `MvnxData.load_data` and `MvnxData.load_sensor_data` read all four header rows of the exported csv files. Before, the fourth header row and the index name were returned as two additional data rows, and the column level `axis` was missing. ([#33](https://github.com/empkins/empkins-io/pull/33))
+- `MvnxData.sensor_data` (`load_sensor_data=True`) contains the sensor orientation (`ori`) and the magnetic field (`mag`) again. Before, only the free acceleration (`acc`) was kept; its values are unchanged. ([#33](https://github.com/empkins/empkins-io/pull/33))
 
 ### Changed
 

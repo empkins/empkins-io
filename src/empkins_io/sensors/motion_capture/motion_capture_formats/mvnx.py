@@ -144,12 +144,8 @@ class MvnxData(_BaseMotionCaptureDataFormat):
         sensor_acc_df = self._parse_df_for_value("acc", _raw_data.sensorFreeAcceleration, data_type)
         sensor_mag_df = self._parse_df_for_value("mag", _raw_data.sensorMagneticField, data_type)
 
-        sensor_data = pd.concat(
-            [sensor_acc_df, sensor_ori_df, sensor_mag_df],
-            keys=["mvnx_sensor"],
-            names=["data_format"],
-            axis=1,
-        )
+        sensor_data = sensor_acc_df.join([sensor_ori_df, sensor_mag_df])
+        sensor_data = pd.concat([sensor_data], keys=["mvnx_sensor"], names=["data_format"], axis=1)
         sensor_data = sensor_data.sort_index(axis=1, level=self._types[data_type])
 
         return sensor_data
