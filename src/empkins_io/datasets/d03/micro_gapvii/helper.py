@@ -11,7 +11,7 @@ from biopsykit.io.nilspod import _handle_counter_inconsistencies_session
 from empkins_io.datasets.d03.micro_gapvii._custom_synced_session import (
     CustomSyncedSession,
 )
-from empkins_io.sensors.emrad import EmradDataset
+from empkins_io.sensors.emrad import EmradRecording
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import (
     NilsPodDataLoadError,
@@ -95,7 +95,7 @@ def _load_radar_data(base_path: path_t, participant_id: str, condition: str) -> 
     )
     radar_file_path = radar_dir_path.joinpath(f"emrad_data_{participant_id}_{condition}.h5")
 
-    dataset_radar = EmradDataset.from_hd5_file(radar_file_path)
+    dataset_radar = EmradRecording.from_hd5_file(radar_file_path)
     radar_df = dataset_radar.data_as_df(index="local_datetime")
     # radar_df.index.name = "time"
     fs = dataset_radar.sampling_rate_hz

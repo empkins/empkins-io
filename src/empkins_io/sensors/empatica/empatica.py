@@ -9,12 +9,15 @@ import numpy as np
 import pandas as pd
 from avro.datafile import DataFileReader
 from avro.io import DatumReader
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t
 from matplotlib import dates as mdates
 from matplotlib import pyplot as plt
 
+__getattr__ = _renamed_attribute_getter(__name__, {"EmpaticaDataset": "EmpaticaRecording"})
 
-class EmpaticaDataset:
+
+class EmpaticaRecording:
     """Reader for Empatica avro recordings stored as single files or folders."""
 
     path: path_t
@@ -96,7 +99,7 @@ class EmpaticaDataset:
         tz: str | None = None,  # can be e.g. "Europe/Berlin"
     ):
         """
-        Initialize the dataset and load raw Empatica data from file or folder.
+        Initialize the recording and load raw Empatica data from file or folder.
 
         Parameters
         ----------

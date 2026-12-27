@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from biopsykit.io.biopac import BiopacDataset
 from biopsykit.utils.time import tz
-from empkins_io.sensors.emrad import EmradDataset
+from empkins_io.sensors.emrad import EmradRecording
 from empkins_io.sync import SyncedDataset
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import (
@@ -169,7 +169,7 @@ def _load_radar_raw_unsynced_data(
         radar_dir_path = _build_data_path(base_path, participant_id=participant_id).joinpath("emrad/raw")
         radar_file_path = radar_dir_path.joinpath(f"emrad_data_{participant_id}.h5")
 
-        dataset_radar = EmradDataset.from_hd5_file(radar_file_path, sampling_rate_hz=fs)
+        dataset_radar = EmradRecording.from_hd5_file(radar_file_path, sampling_rate_hz=fs)
         radar_df = dataset_radar.data_as_df(index="local_datetime", add_sync_out=True)["rad1"]
 
         radar_df.to_hdf(radar_path, mode="w", key="emrad_data", index=True)

@@ -8,7 +8,7 @@ from tpcp import Dataset
 
 import pandas as pd
 from biopsykit.utils.file_handling import get_subject_dirs
-from empkins_io.sensors.zebris._zebris import ZebrisDataset
+from empkins_io.sensors.zebris._zebris import ZebrisRecording
 from empkins_io.utils._participant import _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from empkins_io.datasets.d03.macro_ap01.helper import _get_times_for_mocap
@@ -303,7 +303,7 @@ class MacroBaseDataset(Dataset):
 
         folder_path = self.base_path.joinpath("macro2_data", "zebris", "processed", p_id, condition, phase)
         try:
-            zebris_dataset = ZebrisDataset.from_folder(folder_path)
+            zebris_dataset = ZebrisRecording.from_folder(folder_path)
             return zebris_dataset.data_as_df()
         except FileNotFoundError as e:
             raise ZebrisDataNotFoundError(
@@ -320,7 +320,7 @@ class MacroBaseDataset(Dataset):
         folder_path = self.base_path.joinpath("data_per_participant", p_id, condition, "zebris", "export", phase)
         try:
             # TODO: cut the data according to timelogs once they are available
-            zebris_dataset = ZebrisDataset.from_folder(folder_path)
+            zebris_dataset = ZebrisRecording.from_folder(folder_path)
             return zebris_dataset.data_as_df()
         except FileNotFoundError as e:
             raise ZebrisDataNotFoundError(
@@ -357,7 +357,7 @@ class MacroBaseDataset(Dataset):
         phase = self.group_label.phase
         folder_path = self.base_path.joinpath("macro2_data", "zebris", "processed", p_id, condition, phase)
         try:
-            zebris_dataset = ZebrisDataset.from_folder(folder_path)
+            zebris_dataset = ZebrisRecording.from_folder(folder_path)
             return zebris_dataset.aggregated_data
         except FileNotFoundError as e:
             raise ZebrisDataNotFoundError(
@@ -375,7 +375,7 @@ class MacroBaseDataset(Dataset):
         phase = self.group_label.phase
         folder_path = self.base_path.joinpath("data_per_participant", p_id, condition, "zebris", "export", phase)
         try:
-            zebris_dataset = ZebrisDataset.from_folder(folder_path)
+            zebris_dataset = ZebrisRecording.from_folder(folder_path)
             return zebris_dataset.aggregated_data
         except FileNotFoundError as e:
             raise ZebrisDataNotFoundError(

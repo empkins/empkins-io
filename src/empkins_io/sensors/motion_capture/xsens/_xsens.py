@@ -2,13 +2,16 @@ from pathlib import Path
 
 import pandas as pd
 from empkins_io.sensors.motion_capture.motion_capture_formats.mvnx import MvnxData
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import InvalidFileFormatError
 
-__all__ = ["XSensDataset"]
+__all__ = ["XSensRecording"]
+
+__getattr__ = _renamed_attribute_getter(__name__, {"XSensDataset": "XSensRecording"})
 
 
-class XSensDataset:
+class XSensRecording:
     _mvnx_data: MvnxData
     tz: str
 
@@ -19,7 +22,7 @@ class XSensDataset:
     @classmethod
     def from_mvnx_file(
         cls, file_path: path_t, load_sensor_data: bool = False, tz: str = "Europe/Berlin", *, verbose: bool = True
-    ) -> "XSensDataset":
+    ) -> "XSensRecording":
         file_path = Path(file_path)
         if file_path.suffix not in (".mvnx", ".gz"):
             raise InvalidFileFormatError(
@@ -35,7 +38,7 @@ class XSensDataset:
         Parameters
         ----------
         index : str, optional
-            Specify which index should be used for the dataset. The options are:
+            Specify which index should be used for the recording. The options are:
             * "time": For the time in seconds since the first sample
             * "utc": For the utc time stamp of each sample
             * "utc_datetime": for a pandas DateTime index in UTC time

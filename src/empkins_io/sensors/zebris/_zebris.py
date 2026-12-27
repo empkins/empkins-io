@@ -9,11 +9,14 @@ from empkins_io.sensors.zebris._helper import (
     _read_patient_info_csv,
     _read_stance_average_csv,
 )
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t, str_t
 from typing_extensions import Self
 
+__getattr__ = _renamed_attribute_getter(__name__, {"ZebrisDataset": "ZebrisRecording"})
 
-class ZebrisDataset:
+
+class ZebrisRecording:
     """_sensor_dict = {
         "force curve": ["values"],  # force-curve.csv
         "force curve L": ["values"],  # force-curve-L.csv

@@ -1,0 +1,62 @@
+"""Tests for the deprecated ``*Dataset`` names of the ``*Recording`` classes."""
+
+import importlib
+import pickle
+import warnings
+
+import pandas as pd
+import pytest
+
+_MOCAP = "empkins_io.sensors.motion_capture"
+# public package and defining module of each class
+RENAMED = [
+    ("empkins_io.sensors.empatica", "empkins_io.sensors.empatica.empatica", "Empatica"),
+    ("empkins_io.sensors.emrad", "empkins_io.sensors.emrad.emrad", "Emrad"),
+    ("empkins_io.sensors.mis", "empkins_io.sensors.mis.mis", "Mis"),
+    (f"{_MOCAP}.perception_neuron", f"{_MOCAP}.perception_neuron._perception_neuron", "PerceptionNeuron"),
+    (f"{_MOCAP}.xsens", f"{_MOCAP}.xsens._xsens", "XSens"),
+    ("empkins_io.sensors.zebris", "empkins_io.sensors.zebris._zebris", "Zebris"),
+]
+CASES = [(module, f"{sensor}Dataset", f"{sensor}Recording") for *modules, sensor in RENAMED for module in modules]
+
+
+@pytest.mark.parametrize(("module_name", "old_name", "new_name"), CASES)
+class TestRenamedRecordings:
+    def test_old_name_is_deprecated_alias(self, module_name, old_name, new_name):
+        module = importlib.import_module(module_name)
+        with pytest.warns(FutureWarning, match=f"`{old_name}` was renamed to `{new_name}`") as record:
+            old_class = getattr(module, old_name)
+        assert old_class is getattr(module, new_name)
+        assert old_class.__name__ == new_name
+        # the warning points to the calling code
+        assert [warning.filename for warning in record] == [__file__]
+
+    def test_from_import(self, module_name, old_name, new_name):
+        namespace = {}
+        with pytest.warns(FutureWarning, match=new_name):
+            exec(f"from {module_name} import {old_name}", namespace)
+        assert namespace[old_name] is getattr(importlib.import_module(module_name), new_name)
+
+    def test_new_name_does_not_warn(self, module_name, old_name, new_name):
+        namespace = {}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            exec(f"from {module_name} import {new_name}\nfrom {module_name} import *", namespace)
+        assert new_name in namespace
+        assert old_name not in namespace
+
+    def test_unknown_attribute(self, module_name, old_name, new_name):
+        module = importlib.import_module(module_name)
+        with pytest.raises(AttributeError, match="has no attribute 'DoesNotExist'"):
+            _ = module.DoesNotExist
+
+
+def test_unpickle_object_saved_with_old_name():
+    from empkins_io.sensors.zebris import ZebrisRecording
+
+    # protocol 0 stores the class reference as plain text
+    pickled = pickle.dumps(ZebrisRecording({"force": pd.DataFrame({"values": [1.0]})}), protocol=0)
+    assert b"ZebrisRecording" in pickled
+    with pytest.warns(FutureWarning, match="ZebrisRecording"):
+        recording = pickle.loads(pickled.replace(b"ZebrisRecording", b"ZebrisDataset"))
+    assert type(recording) is ZebrisRecording

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from empkins_io.datasets.d03._utils.dataset_utils import get_uncleaned_openpose_data
-from empkins_io.sensors.motion_capture.perception_neuron import PerceptionNeuronDataset
+from empkins_io.sensors.motion_capture.perception_neuron import PerceptionNeuronRecording
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import TimelogNotFoundError
 
@@ -21,7 +21,7 @@ def load_mocap_data(base_path: path_t, subject_id: str, condition: str) -> pd.Da
     data_path = build_data_path(base_path.joinpath("data_per_subject"), subject_id=subject_id, condition=condition)
 
     mocap_path = data_path.joinpath("mocap/filtered")
-    mocap_data = PerceptionNeuronDataset.from_folder(mocap_path)
+    mocap_data = PerceptionNeuronRecording.from_folder(mocap_path)
     return mocap_data.data_as_df(index="time")
 
 
