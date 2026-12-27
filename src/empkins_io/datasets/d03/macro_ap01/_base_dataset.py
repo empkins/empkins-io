@@ -83,7 +83,6 @@ class MacroBaseDataset(_DeprecatedSubjectMixin, Dataset):
         *,
         exclude_complete_subjects_if_error: bool = True,
         exclude_without_mocap: bool = True,
-        exclude_without_openpose: bool = False,
         exclude_with_arm_errors: bool = False,
         exclude_without_prep: bool = False,
         exclude_without_gait_tests: bool = False,
@@ -94,7 +93,6 @@ class MacroBaseDataset(_DeprecatedSubjectMixin, Dataset):
         self.data_tabular_path = base_path.joinpath("data_tabular")
         self.exclude_complete_subjects_if_error = exclude_complete_subjects_if_error
         self.exclude_without_mocap = exclude_without_mocap
-        self.exclude_without_openpose = exclude_without_openpose
         self.exclude_with_arm_errors = exclude_with_arm_errors
         self.exclude_without_prep = exclude_without_prep
         self.exclude_without_gait_tests = exclude_without_gait_tests
@@ -135,8 +133,6 @@ class MacroBaseDataset(_DeprecatedSubjectMixin, Dataset):
         data_to_exclude = []
         if self.exclude_without_mocap:
             data_to_exclude += self.SUBSETS_WITHOUT_MOCAP
-        if self.exclude_without_openpose:
-            data_to_exclude += self.SUBSETS_WITHOUT_OPENPOSE_DATA
         if self.exclude_with_arm_errors:
             data_to_exclude += self.SUBSETS_WITH_ARM_ERRORS
         if self.exclude_without_prep:

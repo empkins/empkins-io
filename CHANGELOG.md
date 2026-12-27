@@ -39,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `MicroBaseDataset` data access: index checks use the `participant` column and the `PHASES_FINE`/`PHASES_COARSE` attributes; `biopac` and `nilspod` follow `set_params`; editing returned Biopac, emRad or NilsPod data no longer changes the cache; `phase_fine=True` with all phases returns the fine timelog instead of an empty one; timelogs without the phases of the other granularity no longer raise `KeyError`. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `MicroBaseDataset.timelog_path` returns the processed timelog that `timelog` reads. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `RadarCardiaPreStudyHDataset`: every data access raised a `KeyError`, because the index column is `participant`, but the base class queried `subject`. ([#29](https://github.com/empkins/empkins-io/pull/29))
+- `MacroStudyTsstDatasetPerPhase` (D03 macro_ap01) can be instantiated again; before, it raised a `TypeError` for `exclude_without_gait_tests`. `MacroStudyTsstDataset` now accepts this parameter (default `False`, index unchanged). ([#30](https://github.com/empkins/empkins-io/pull/30))
+- `mocap_data` of `MacroStudyTsstDataset` and `MacroStudyTsstDatasetPerPhase` (D03 macro_ap01) raised an `AttributeError` for every recording, because `MvnxData.start` was renamed to `start_time`. The recording start is converted from UTC to local time, as in macro_ap03. ([#30](https://github.com/empkins/empkins-io/pull/30))
 
 ### Changed
 
@@ -67,5 +69,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `construct` dependency (its star import shadowed `pathlib.Path`). **Migration:** run a normal environment sync after updating. ([#22](https://github.com/empkins/empkins-io/pull/22))
 - OpenDBM support in the D03 macro_prestudy and micro_gapvii datasets and helpers, including the constructor parameters `opendbm_suffix` (both datasets) and `normalize_video_time` (`MacroPreStudyDataset`) and the property `MacroPreStudyDataset.sampling_rate_audio`. **Migration:** pin an older `empkins-io` revision to run old OpenDBM scripts. ([#23](https://github.com/empkins/empkins-io/pull/23))
+- **Breaking:** OpenPose support in the D03 macro_ap01 datasets: the constructor parameter `exclude_without_openpose` (`MacroBaseDataset`, `MacroStudyTsstDataset`, `MacroStudyTsstDatasetPerPhase`), the properties `openpose_data` and `sampling_rate_openpose`, and the helper `get_uncleaned_openpose_macro_data`. `exclude_without_openpose=True` raised an `AttributeError` when the index was created before. The video members (`body_video_path`, `video_timestamps`, `sync_path`, `sync_data`) and OpenPose support in macro_prestudy are unchanged. **Migration:** drop the parameter from constructor calls; analyses that still need the cleaned OpenPose data must read the file themselves: `pd.read_csv(dataset.body_video_path / "cleaned/openpose.csv", header=[0, 1, 2, 3], index_col=0)`. ([#30](https://github.com/empkins/empkins-io/pull/30))
 
 [Unreleased]: https://github.com/empkins/empkins-io/compare/v0.1.1...HEAD
