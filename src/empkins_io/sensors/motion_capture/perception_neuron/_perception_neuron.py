@@ -5,11 +5,14 @@ from empkins_io.sensors.motion_capture.motion_capture_formats._base_format impor
 from empkins_io.sensors.motion_capture.motion_capture_formats.bvh import BvhData
 from empkins_io.sensors.motion_capture.motion_capture_formats.calc import CalcData
 from empkins_io.sensors.motion_capture.motion_capture_formats.center_mass import CenterOfMassData
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t, str_t
 
+__getattr__ = _renamed_attribute_getter(__name__, {"PerceptionNeuronDataset": "PerceptionNeuronRecording"})
 
-class PerceptionNeuronDataset:
-    """Class representing a measurement dataset from the Perception Neuron motion capture system."""
+
+class PerceptionNeuronRecording:
+    """Class representing a recording from the Perception Neuron motion capture system."""
 
     _data_dict: dict[str, _BaseMotionCaptureDataFormat]
     _start_time_unix: pd.Timestamp
@@ -23,7 +26,7 @@ class PerceptionNeuronDataset:
         tz: str,
         sampling_rate_hz: float,
     ):
-        """Get new Dataset instance.
+        """Get new recording instance.
 
         .. note::
             Usually you shouldn't use this init directly.
@@ -84,7 +87,7 @@ class PerceptionNeuronDataset:
         index_end: int | None = -1,
         start_time: pd.Timestamp | None = None,
         tz: str | None = "Europe/Berlin",
-    ) -> "PerceptionNeuronDataset":
+    ) -> "PerceptionNeuronRecording":
         """Load Perception Neuron data from folder.
 
         Parameters
@@ -103,8 +106,8 @@ class PerceptionNeuronDataset:
 
         Returns
         -------
-        :class:`~empkins_io.sensors.motion_capture.perception_neuron._perception_neuron.PerceptionNeuronDataset`
-            Perception Neuron Dataset
+        :class:`~empkins_io.sensors.motion_capture.perception_neuron._perception_neuron.PerceptionNeuronRecording`
+            Perception Neuron recording
 
         """
         return_dict: dict[str, _BaseMotionCaptureDataFormat] = dict.fromkeys(["bvh", "calc", "center_mass"])
@@ -132,7 +135,7 @@ class PerceptionNeuronDataset:
         )
 
     def data_as_df(self, data_formats: str_t | None = None, index: str | Sequence[str] | None = None) -> pd.DataFrame:
-        """Export dataset as a single pandas DataFrame.
+        """Export recording as a single pandas DataFrame.
 
         Parameters
         ----------
@@ -140,7 +143,7 @@ class PerceptionNeuronDataset:
             List of data formats ("bvh", "calc", "center_mass") to include in the DataFrame or ``None`` to export all
             available data formats. Default: ``None``
         index : str, optional
-            Specify which index should be used for the dataset. The options are:
+            Specify which index should be used for the recording. The options are:
             * "time": For the time in seconds since the first sample
             * "utc": For the utc time stamp of each sample
             * "utc_datetime": for a pandas DateTime index in UTC time

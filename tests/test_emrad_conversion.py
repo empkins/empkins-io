@@ -8,7 +8,7 @@ import h5py
 import numpy as np
 import pytest
 
-from empkins_io.sensors.emrad import EmradDataset, EmradFileConverter
+from empkins_io.sensors.emrad import EmradRecording, EmradFileConverter
 
 
 def database(path, measurements=1, corrupt=False):
@@ -37,7 +37,7 @@ def test_all_measurements_survive_and_reader_accepts_files(tmp_path, count):
             assert hf["Radar"].attrs["measurement_id"] == sensor
             np.testing.assert_array_equal(hf["Radar/rad1"][:32], sensor)
             assert np.isnan(hf["Radar/rad1"][32:64]).all()
-        assert len(EmradDataset.from_hd5_file(output).radar_data["rad1"]) == 96
+        assert len(EmradRecording.from_hd5_file(output).radar_data["rad1"]) == 96
     with pytest.raises(FileExistsError):
         EmradFileConverter(str(path)).convert_db_to_h5()
 
@@ -60,7 +60,7 @@ def test_overwrite_replaces_existing_output(tmp_path):
         EmradFileConverter(str(path)).convert_db_to_h5()
     assert output.read_bytes() == b"stale"
     assert EmradFileConverter(str(path)).convert_db_to_h5(overwrite=True) == (output,)
-    assert len(EmradDataset.from_hd5_file(output).radar_data["rad1"]) == 96
+    assert len(EmradRecording.from_hd5_file(output).radar_data["rad1"]) == 96
 
 
 def test_single_measurement_keeps_historical_name_and_multi_uses_ids(tmp_path):
@@ -105,7 +105,7 @@ def test_fallback_without_hardlinks(tmp_path):
     outputs = EmradFileConverter(str(path)).convert_db_to_h5()
     assert len(outputs) == 2
     for output in outputs:
-        assert len(EmradDataset.from_hd5_file(output).radar_data["rad1"]) == 96
+        assert len(EmradRecording.from_hd5_file(output).radar_data["rad1"]) == 96
     assert not list(tmp_path.glob(".emrad-*"))
     # overwrite=False stays no-clobber with the fallback
     before = outputs[0].read_bytes()

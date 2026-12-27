@@ -9,12 +9,15 @@ import numpy as np
 import pandas as pd
 from avro.datafile import DataFileReader
 from avro.io import DatumReader
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t
 from matplotlib import dates as mdates
 from matplotlib import pyplot as plt
 
+__getattr__ = _renamed_attribute_getter(__name__, {"EmpaticaDataset": "EmpaticaRecording"})
 
-class EmpaticaDataset:
+
+class EmpaticaRecording:
     """Reader for Empatica avro recordings stored as single files or folders."""
 
     path: path_t
@@ -96,7 +99,7 @@ class EmpaticaDataset:
         tz: str | None = None,  # can be e.g. "Europe/Berlin"
     ):
         """
-        Initialize the dataset and load raw Empatica data from file or folder.
+        Initialize the recording and load raw Empatica data from file or folder.
 
         Parameters
         ----------
@@ -515,7 +518,7 @@ class EmpaticaDataset:
         df = pd.DataFrame({f"{sensor}_{channel}": sensor_dict[channel] for channel in self._sensor_channels(sensor)})
 
         if df.empty:
-            raise ValueError(f"There is no {sensor} data in the Empatica dataset.")
+            raise ValueError(f"There is no {sensor} data in the Empatica recording.")
 
         timestamp_key, timestamp_unit = type(self)._get_explicit_timestamp_info(sensor_dict)
 
@@ -706,7 +709,22 @@ class EmpaticaDataset:
         imu_params["delta_digital"] = imu_params["digitalMax"] - imu_params["digitalMin"]
         return imu_params
 
-    def save_dataset(self, save_path: path_t, time: str | None = None, sensors: list | None = None) -> None:
+    def save_recording(self, save_path: path_t, time: str | None = None, sensors: list | None = None) -> None:
+        """Save the sensor data to an HDF5 file with one key per sensor.
+
+        Sensors without data are skipped with a warning.
+
+        Parameters
+        ----------
+        save_path : :class:`~pathlib.Path` or str
+            path of the HDF5 file
+        time : str, optional
+            start time of the segment to save (2.5 hours, see ``cut_data_at_time``) or ``None`` to save the full
+            recording. Default: ``None``
+        sensors : list, optional
+            names of the sensors to save or ``None`` to save all sensors. Default: ``None``
+
+        """
         if sensors is None:
             sensors = self._sensor_specs.keys()
 
@@ -720,14 +738,24 @@ class EmpaticaDataset:
                         df, _ = self.cut_data_at_time(sensor, time, duration_hours=2.5)
 
                 except:
-                    warnings.warn(f"Warning: There is no {sensor} data in the Empatica dataset.")
+                    warnings.warn(f"Warning: There is no {sensor} data in the Empatica recording.")
                     continue
 
                 if df is None or df.empty:
-                    warnings.warn(f"Warning: There is no {sensor} data in the Empatica dataset.")
+                    warnings.warn(f"Warning: There is no {sensor} data in the Empatica recording.")
                     continue
 
                 store.put(sensor, df)
+
+    def save_dataset(self, save_path: path_t, time: str | None = None, sensors: list | None = None) -> None:
+        """Save the sensor data to an HDF5 file (deprecated alias of ``save_recording``)."""
+        warnings.warn(
+            "`save_dataset` was renamed to `save_recording`. The old name is deprecated and will be removed in version "
+            "1.0, use `save_recording` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        self.save_recording(save_path, time=time, sensors=sensors)
 
 
 @lru_cache(maxsize=2)

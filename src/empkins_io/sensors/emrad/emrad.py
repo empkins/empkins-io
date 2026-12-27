@@ -5,12 +5,15 @@ from typing import ClassVar
 import h5py
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_file_extension
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t
 from empkins_io.utils.exceptions import InvalidFileFormatError
 from typing_extensions import Self
 
+__getattr__ = _renamed_attribute_getter(__name__, {"EmradDataset": "EmradRecording"})
 
-class EmradDataset:
+
+class EmradRecording:
     """Class representing a measurement of the Emrad sensor.
 
     Attributes
@@ -39,7 +42,7 @@ class EmradDataset:
         tz: str | None = None,
         sampling_rate_hz: float = 1953.125,
     ):
-        """Get new Dataset instance.
+        """Get new recording instance.
 
         .. note::
             Usually you shouldn't use this init directly.
@@ -78,15 +81,15 @@ class EmradDataset:
         add_sync_in: bool | None = False,
         add_sync_out: bool | None = False,
     ) -> pd.DataFrame:
-        """Export the nodes of the dataset in a single pandas DataFrame.
+        """Export the nodes of the recording in a single pandas DataFrame.
 
         Parameters
         ----------
         nodes : list of str, optional
             List of radar node names, if only specific ones should be included. Nodes that
-            are not part of the current dataset will be silently ignored. Default: ``None``.
+            are not part of the current recording will be silently ignored. Default: ``None``.
         index : str, optional
-            Specify which index should be used for the dataset. The options are:
+            Specify which index should be used for the recording. The options are:
             * "time": For the time in seconds since the first sample
             * "utc": For the utc time stamp of each sample
             * "utc_datetime": for a pandas DateTime index in UTC time
@@ -157,7 +160,7 @@ class EmradDataset:
     def from_hd5_file(
         cls, path: path_t, tz: str | None = "Europe/Berlin", sampling_rate_hz: float | None = 1953.125
     ) -> Self:
-        """Create a new Dataset from a valid .hd5 file.
+        """Create a new recording from a valid .hd5 file.
 
         Parameters
         ----------

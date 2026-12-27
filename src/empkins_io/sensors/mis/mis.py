@@ -7,13 +7,16 @@ import numpy as np
 import pandas as pd
 from biopsykit.utils._datatype_validation_helper import _assert_file_extension
 from biopsykit.utils.array_handling import downsample
+from empkins_io.utils._deprecation import _renamed_attribute_getter
 from empkins_io.utils._types import path_t
 from scipy.io import loadmat
 
-__all__ = ["MisDataset"]
+__all__ = ["MisRecording"]
+
+__getattr__ = _renamed_attribute_getter(__name__, {"MisDataset": "MisRecording"})
 
 
-class MisDataset:
+class MisRecording:
     """Class representing a measurement of the MIS sensor.
 
     Attributes
@@ -35,7 +38,7 @@ class MisDataset:
     _radar_data: pd.DataFrame
 
     def __init__(self, radar_data: pd.DataFrame, start_time: int, sampling_rate_hz: int, tz: str | None = None):
-        """Get new Dataset instance.
+        """Get new recording instance.
 
         .. note::
             Usually you shouldn't use this init directly.
@@ -111,7 +114,7 @@ class MisDataset:
         path: path_t,
         tz: str | None = "Europe/Berlin",
     ):
-        """Create a new Dataset from a valid .mat file.
+        """Create a new recording from a valid .mat file.
 
         Parameters
         ----------
@@ -175,12 +178,12 @@ class MisDataset:
         self,
         index: str | None = None,
     ) -> pd.DataFrame:
-        """Export the dataset into a pandas DataFrame.
+        """Export the recording into a pandas DataFrame.
 
         Parameters
         ----------
         index : str, optional
-            Specify which index should be used for the dataset. The options are:
+            Specify which index should be used for the recording. The options are:
             * "time": For the time in seconds since the first sample
             * "utc": For the utc time stamp of each sample
             * "utc_datetime": for a pandas DateTime index in UTC time
@@ -203,7 +206,7 @@ class MisDataset:
         Parameters
         ----------
         index : str, optional
-            Specify which index should be used for the dataset. The options are:
+            Specify which index should be used for the recording. The options are:
             "time": For the time in seconds since the first sample
             "utc": For the utc time stamp of each sample
             "utc_datetime": for a pandas DateTime index in UTC time
@@ -244,7 +247,7 @@ class MisDataset:
         fs_out : int
             Sampling rate of the output respiration signal
         index : str, optional
-            Specify which index should be used for the dataset. The options are:
+            Specify which index should be used for the recording. The options are:
             "time": For the time in seconds since the first sample
             "utc": For the utc time stamp of each sample
             "utc_datetime": for a pandas DateTime index in UTC time

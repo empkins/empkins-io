@@ -7,7 +7,7 @@ import pandas as pd
 from nilspodlib.exceptions import CorruptedPackageWarning, SynchronisationWarning
 
 from empkins_io.datasets.d07.pilot_study._custom_synced_session import CustomSyncedSession
-from empkins_io.sensors.motion_capture.xsens import XSensDataset
+from empkins_io.sensors.motion_capture.xsens import XSensRecording
 from empkins_io.utils._types import path_t, str_t
 from empkins_io.utils.exceptions import NilsPodDataNotFoundError
 from nilspodlib import Dataset
@@ -18,7 +18,7 @@ def _load_xsens_data(
     file_path: Path,
 ) -> pd.DataFrame:
     """Load Xsens data for a specific participant."""
-    dataset = XSensDataset.from_mvnx_file(file_path, tz="Europe/Berlin")
+    dataset = XSensRecording.from_mvnx_file(file_path, tz="Europe/Berlin")
     data = dataset.data_as_df(index="local_datetime")
 
     return data
