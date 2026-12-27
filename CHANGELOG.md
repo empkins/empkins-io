@@ -39,7 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `MicroBaseDataset` data access: index checks use the `participant` column and the `PHASES_FINE`/`PHASES_COARSE` attributes; `biopac` and `nilspod` follow `set_params`; editing returned Biopac, emRad or NilsPod data no longer changes the cache; `phase_fine=True` with all phases returns the fine timelog instead of an empty one; timelogs without the phases of the other granularity no longer raise `KeyError`. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `MicroBaseDataset.timelog_path` returns the processed timelog that `timelog` reads. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `RadarCardiaPreStudyHDataset`: every data access raised a `KeyError`, because the index column is `participant`, but the base class queried `subject`. ([#29](https://github.com/empkins/empkins-io/pull/29))
-- `MacroStudyTsstDatasetPerPhase` (macro AP01) can be instantiated again (`TypeError` for `exclude_without_gait_tests` before) and `mocap_data` works again. `MacroStudyTsstDataset` accepts `exclude_without_gait_tests` (default `False`, index unchanged).
+- `MacroStudyTsstDatasetPerPhase` (D03 macro_ap01) can be instantiated again; before, it raised a `TypeError` for `exclude_without_gait_tests`. `MacroStudyTsstDataset` now accepts this parameter (default `False`, index unchanged). ([#30](https://github.com/empkins/empkins-io/pull/30))
+- `mocap_data` of `MacroStudyTsstDataset` and `MacroStudyTsstDatasetPerPhase` (D03 macro_ap01) raised an `AttributeError` for every recording, because `MvnxData.start` was renamed to `start_time`. The recording start is converted from UTC to local time, as in macro_ap03. ([#30](https://github.com/empkins/empkins-io/pull/30))
 
 ### Changed
 

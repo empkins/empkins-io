@@ -92,7 +92,9 @@ def _load_tsst_mocap_data(
 
     mvnx_data = mvnx.MvnxData(mocap_file, verbose=verbose)
 
-    return mvnx_data.data, mvnx_data.start
+    # the start time is stored as naive UTC time, the time logs use local time
+    start = mvnx_data.start_time.tz_localize("UTC").tz_convert("Europe/Berlin")
+    return mvnx_data.data, start
 
 
 def _load_gait_mocap_data(
