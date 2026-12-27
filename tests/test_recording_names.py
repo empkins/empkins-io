@@ -24,7 +24,9 @@ CASES = [(module, f"{sensor}Dataset", f"{sensor}Recording") for *modules, sensor
 class TestRenamedRecordings:
     def test_old_name_is_deprecated_alias(self, module_name, old_name, new_name):
         module = importlib.import_module(module_name)
-        with pytest.warns(FutureWarning, match=f"`{old_name}` was renamed to `{new_name}`") as record:
+        with pytest.warns(
+            FutureWarning, match=f"`{old_name}` was renamed to `{new_name}`.*removed in version 1.0"
+        ) as record:
             old_class = getattr(module, old_name)
         assert old_class is getattr(module, new_name)
         assert old_class.__name__ == new_name
@@ -60,3 +62,39 @@ def test_unpickle_object_saved_with_old_name():
     with pytest.warns(FutureWarning, match="ZebrisRecording"):
         recording = pickle.loads(pickled.replace(b"ZebrisRecording", b"ZebrisDataset"))
     assert type(recording) is ZebrisRecording
+
+
+@pytest.mark.parametrize(("method", "deprecated"), [("save_recording", False), ("save_dataset", True)])
+def test_empatica_save_recording(monkeypatch, method, deprecated):
+    from empkins_io.sensors.empatica import EmpaticaRecording
+
+    stored = {}
+
+    class _Store:
+        """Replacement for ``pandas.HDFStore``, which needs the optional package ``tables``."""
+
+        def __init__(self, path):
+            self.path = path
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def put(self, key, value):
+            stored[self.path, key] = value
+
+    data = pd.DataFrame({"eda": [0.1, 0.2]})
+    monkeypatch.setattr(pd, "HDFStore", _Store)
+    monkeypatch.setattr(EmpaticaRecording, "eda", data)
+    # skip the constructor, which reads avro files
+    recording = object.__new__(EmpaticaRecording)
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        getattr(recording, method)("recording.h5", sensors=["eda"])
+
+    assert list(stored) == [("recording.h5", "eda")]
+    pd.testing.assert_frame_equal(stored["recording.h5", "eda"], data)
+    assert [(w.category, w.filename) for w in record] == ([(FutureWarning, __file__)] if deprecated else [])
