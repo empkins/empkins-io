@@ -4,7 +4,6 @@ from itertools import product
 
 import pandas as pd
 from biopsykit.utils.file_handling import get_subject_dirs
-from empkins_io.datasets.d03._utils.dataset_utils import get_cleaned_openpose_data
 from empkins_io.datasets.d03.macro_ap01 import MacroStudyTsstDataset
 from empkins_io.datasets.d03.macro_ap01.helper import _get_times_for_mocap, _load_tsst_mocap_data
 from empkins_io.utils._types import path_t, str_t
@@ -30,7 +29,6 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
         include_prep: bool = False,
         exclude_complete_subjects_if_error: bool = True,
         exclude_without_mocap: bool = True,
-        exclude_without_openpose: bool = False,
         exclude_with_arm_errors: bool = False,
         exclude_without_prep: bool = False,
         exclude_without_gait_tests: bool = False,
@@ -45,7 +43,6 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
             use_cache=use_cache,
             exclude_complete_subjects_if_error=exclude_complete_subjects_if_error,
             exclude_without_mocap=exclude_without_mocap,
-            exclude_without_openpose=exclude_without_openpose,
             exclude_with_arm_errors=exclude_with_arm_errors,
             exclude_without_prep=exclude_without_prep,
             exclude_without_gait_tests=exclude_without_gait_tests,
@@ -103,24 +100,3 @@ class MacroStudyTsstDatasetPerPhase(MacroStudyTsstDataset):
             data_total[ph] = data.loc[times.loc[ph, "start"] : times.loc[ph, "end"]]
 
         return data_total
-
-    @property
-    def openpose_data(self) -> pd.DataFrame:
-        """Returns the cleaned openpose data for a single subject and position.
-        The data is cut to the claps specified in sync_data. Additionally, the index was set to a constant frame rate
-        and the data was interpolated linearly and lowpass filtered.
-        """
-        if not self.is_single(["participant", "condition"]):
-            raise ValueError("OpenPose data can only be accessed for a single condition of a single participant!")
-
-        if self.is_single(None):
-            raise NotImplementedError(
-                "You are trying to access cleaned OpenPose data for only one phase."
-                "This is theoretically possible, but not implemented yet!"
-            )
-
-        file_path = self.body_video_path.joinpath("cleaned/openpose.csv")
-        openpose_cleaned_for_subject_and_condition = get_cleaned_openpose_data(file_path)
-
-        # MISSING: crop data to single phase, if this feature is needed
-        return openpose_cleaned_for_subject_and_condition

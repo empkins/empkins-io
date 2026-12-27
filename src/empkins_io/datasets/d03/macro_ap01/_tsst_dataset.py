@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from empkins_io.datasets.d03._utils.dataset_utils import get_cleaned_openpose_data
 from empkins_io.datasets.d03.macro_ap01._base_dataset import MacroBaseDataset
 from empkins_io.datasets.d03.macro_ap01.helper import (
     _get_times_for_mocap,
@@ -34,7 +33,6 @@ class MacroStudyTsstDataset(MacroBaseDataset):
         *,
         exclude_complete_subjects_if_error: bool = True,
         exclude_without_mocap: bool = True,
-        exclude_without_openpose: bool = False,
         exclude_with_arm_errors: bool = False,
         exclude_without_prep: bool = False,
         use_cache: bool = True,
@@ -50,15 +48,9 @@ class MacroStudyTsstDataset(MacroBaseDataset):
             use_cache=use_cache,
             exclude_complete_subjects_if_error=exclude_complete_subjects_if_error,
             exclude_without_mocap=exclude_without_mocap,
-            exclude_without_openpose=exclude_without_openpose,
             exclude_with_arm_errors=exclude_with_arm_errors,
             exclude_without_prep=exclude_without_prep,
         )
-
-    @property
-    def sampling_rate_openpose(self):
-        """Sampling rate of cleaned openpose data."""
-        return 30
 
     @property
     def ecg(self) -> pd.DataFrame:
@@ -230,25 +222,6 @@ class MacroStudyTsstDataset(MacroBaseDataset):
             f"{self.participant}/{self.condition}/video/body"
         )
         return data_path
-
-    @property
-    def _openpose_cleaned_path(self) -> Path:
-        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
-            raise ValueError("OpenPose data can only be accessed for a single condition of a single participant!")
-
-        file_path = self.body_video_path.joinpath("cleaned/openpose.csv")
-        return file_path
-
-    @property
-    def openpose_data(self) -> pd.DataFrame:
-        """Returns the cleaned openpose data for a single subject and position.
-        The data is cut to the claps specified in sync_data. Additionally, the index was set to a constant frame rate
-        and the data was interpolated linearly and lowpass filtered.
-        """
-        if not (self.is_single(None) or self.is_single(["participant", "condition"])):
-            raise ValueError("OpenPose data can only be accessed for a single condition of a single participant!")
-        file_path = self._openpose_cleaned_path
-        return get_cleaned_openpose_data(file_path)
 
     @property
     def video_timestamps(self) -> pd.DataFrame:

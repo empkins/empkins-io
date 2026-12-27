@@ -1,6 +1,7 @@
 """Contract tests: dataset exclusions follow parameters, cached data is not shared, imports work."""
 
 import importlib
+import inspect
 import warnings
 
 import pandas as pd
@@ -8,6 +9,7 @@ import pytest
 from tpcp import clone
 
 from empkins_io.datasets.d03.macro_ap01 import MacroBaseDataset as Macro1
+from empkins_io.datasets.d03.macro_ap01 import MacroStudyTsstDataset, MacroStudyTsstDatasetPerPhase
 from empkins_io.datasets.d03.macro_ap03 import MacroBaseDataset as Macro3
 from empkins_io.datasets.d03.macro_prestudy import MacroPreStudyDataset
 from empkins_io.datasets.d03.micro_gapvii import MicroBaseDataset
@@ -162,6 +164,39 @@ def test_macro_prestudy_retained_members_exist():
         "get_uncleaned_openpose_prestudy_data",
     ):
         assert callable(getattr(helper, name, None)), name
+
+
+@pytest.mark.parametrize("cls", [Macro1, MacroStudyTsstDataset, MacroStudyTsstDatasetPerPhase])
+def test_macro_ap01_openpose_members_are_removed(cls, tmp_path):
+    assert [name for name in dir(cls) if "openpose" in name.lower()] == []
+    assert "exclude_without_openpose" not in inspect.signature(cls).parameters
+    with pytest.raises(TypeError, match="exclude_without_openpose"):
+        cls(tmp_path, exclude_without_openpose=True)
+
+
+@pytest.mark.parametrize("module", ["macro_ap01.helper", "macro_ap03.helper"])
+def test_macro_helpers_have_no_openpose_members(module):
+    helper = importlib.import_module(f"empkins_io.datasets.d03.{module}")
+    assert [name for name in dir(helper) if "openpose" in name.lower()] == []
+
+
+@pytest.mark.parametrize("cls", [MacroStudyTsstDataset, MacroStudyTsstDatasetPerPhase])
+def test_macro_ap01_retained_video_members_exist(cls):
+    for name in ("body_video_path", "video_timestamps", "sync_path", "sync_data"):
+        assert hasattr(cls, name), name
+
+
+def test_macro_ap01_video_timestamps_are_loaded(tmp_path):
+    video_path = tmp_path / "data_per_subject" / "VP_01" / "tsst" / "video" / "body"
+    (video_path / "processed").mkdir(parents=True)
+    timestamps = pd.DataFrame({"time": [0.0, 0.5, 1.0]})
+    timestamps.to_csv(video_path / "processed" / "timestamps.csv")
+
+    dataset = MacroStudyTsstDataset(tmp_path, exclude_without_mocap=False)
+    subset = dataset.get_subset(participant="VP_01", condition="tsst")
+
+    assert subset.body_video_path == video_path
+    pd.testing.assert_frame_equal(subset.video_timestamps, timestamps)
 
 
 def test_vrsr_cached_data_is_a_copy(tmp_path, monkeypatch):

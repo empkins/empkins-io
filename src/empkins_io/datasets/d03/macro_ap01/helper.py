@@ -4,7 +4,6 @@ from typing import Dict, Optional, Tuple
 
 import pandas as pd
 from biopsykit.io.nilspod import _handle_counter_inconsistencies_session
-from empkins_io.datasets.d03._utils.dataset_utils import get_uncleaned_openpose_data
 from empkins_io.datasets.d03.macro_ap01._custom_synced_session import (
     CustomSyncedSession,
 )
@@ -166,9 +165,3 @@ def _compute_ensemble(data: pd.DataFrame) -> pd.DataFrame:
     data = data.reset_index(drop=True)
     data.index.name = "time"
     return data
-
-
-def get_uncleaned_openpose_macro_data(base_path: path_t, subject_id: str, condition: str) -> pd.DataFrame:
-    body_video_path = base_path.joinpath("data_per_subject").joinpath(f"{subject_id}/{condition}/video/body")
-    file_path = body_video_path.joinpath("processed/openpose_output.csv")
-    return get_uncleaned_openpose_data(file_path)
