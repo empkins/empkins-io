@@ -144,12 +144,8 @@ class MvnxData(_BaseMotionCaptureDataFormat):
         sensor_acc_df = self._parse_df_for_value("acc", _raw_data.sensorFreeAcceleration, data_type)
         sensor_mag_df = self._parse_df_for_value("mag", _raw_data.sensorMagneticField, data_type)
 
-        sensor_data = pd.concat(
-            [sensor_acc_df, sensor_ori_df, sensor_mag_df],
-            keys=["mvnx_sensor"],
-            names=["data_format"],
-            axis=1,
-        )
+        sensor_data = sensor_acc_df.join([sensor_ori_df, sensor_mag_df])
+        sensor_data = pd.concat([sensor_data], keys=["mvnx_sensor"], names=["data_format"], axis=1)
         sensor_data = sensor_data.sort_index(axis=1, level=self._types[data_type])
 
         return sensor_data
@@ -216,9 +212,18 @@ class MvnxData(_BaseMotionCaptureDataFormat):
         self.data.to_csv(file_path, float_format="%.4f", compression="gzip")
 
     def load_data(self, path: path_t):
+        """Load motion capture data from a csv file exported with :meth:`data_to_gzip_csv` and store it in ``data``.
+
+        Parameters
+        ----------
+        path: :class:`~pathlib.Path` or str
+            path to the exported (gzip-compressed) csv file
+
+        """
         path = Path(path)
         _assert_file_extension(path, [".csv", ".gz"])
-        self.data = pd.read_csv(path, header=[0, 1, 2], index_col=0)
+        # column levels: data_format, body_part, channel, axis
+        self.data = pd.read_csv(path, header=[0, 1, 2, 3], index_col=0)
 
     def joint_data_to_gzip_csv(self, file_path: path_t):
         """Export joint data to gzip-compressed csv file.
@@ -233,11 +238,6 @@ class MvnxData(_BaseMotionCaptureDataFormat):
         file_path = Path(file_path)
         _assert_file_extension(file_path, ".gz")
         self.joint_data.to_csv(file_path, float_format="%.4f", compression="gzip")
-
-    def load_segment_data(self, path: path_t):
-        path = Path(path)
-        _assert_file_extension(path, [".csv", ".gz"])
-        self.joint_data = pd.read_csv(path, header=[0, 1, 2], index_col=0)
 
     def sensor_data_to_gzip_csv(self, file_path: path_t):
         """Export sensor data to gzip-compressed csv file.
@@ -254,6 +254,15 @@ class MvnxData(_BaseMotionCaptureDataFormat):
         self.sensor_data.to_csv(file_path, float_format="%.4f", compression="gzip")
 
     def load_sensor_data(self, path: path_t):
+        """Load sensor data from a csv file exported with :meth:`sensor_data_to_gzip_csv` and store it in ``sensor_data``.
+
+        Parameters
+        ----------
+        path: :class:`~pathlib.Path` or str
+            path to the exported (gzip-compressed) csv file
+
+        """
         path = Path(path)
         _assert_file_extension(path, [".csv", ".gz"])
-        self.sensor_data = pd.read_csv(path, header=[0, 1, 2], index_col=0)
+        # column levels: data_format, body_part, channel, axis
+        self.sensor_data = pd.read_csv(path, header=[0, 1, 2, 3], index_col=0)
