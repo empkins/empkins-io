@@ -60,7 +60,7 @@ ARTIFACTS = [
     "other",
 ]
 
-INDEX_LEVELS = ["subject", "condition", "study_part", "phase", "subphase", "artifact"]
+INDEX_LEVELS = ["participant", "condition", "study_part", "phase", "subphase", "artifact"]
 
 MOVEMENT_ARTIFACTS = ["Upper body movement", "Head movement", "Arm movement", "Occlusion", "Other movement"]
 

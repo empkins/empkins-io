@@ -83,6 +83,6 @@ class RadarCardiaStudyDataset(BaseDataset):
                 if (subject_id, body_part, breathing) in index:
                     index.remove((subject_id, body_part, breathing))
 
-        index = pd.DataFrame(index, columns=["subject", "location", "breathing"])
+        index = pd.DataFrame(index, columns=["participant", "location", "breathing"])
 
         return index

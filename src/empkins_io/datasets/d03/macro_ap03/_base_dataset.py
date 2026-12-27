@@ -9,6 +9,7 @@ from tpcp import Dataset
 import pandas as pd
 from biopsykit.utils.file_handling import get_subject_dirs
 from empkins_io.sensors.zebris._zebris import ZebrisDataset
+from empkins_io.utils._participant import _rename_subject_to_participant
 from empkins_io.utils._types import path_t
 from empkins_io.datasets.d03.macro_ap01.helper import _get_times_for_mocap
 from biopsykit.io import load_atimelogger_file
@@ -415,7 +416,8 @@ class MacroBaseDataset(Dataset):
         timelog = pd.read_excel(
             file_path, dtype={"start_talk": str, "end_talk": str, "start_math": str, "end_math": str}
         )
-        row = timelog[(timelog["subject"] == self.participant) & (timelog["condition"] == self.condition)]
+        timelog = _rename_subject_to_participant(timelog)
+        row = timelog[(timelog["participant"] == self.participant) & (timelog["condition"] == self.condition)]
 
         if self.use_phases:
             if not self.is_single(["participant", "condition", "phase"]):

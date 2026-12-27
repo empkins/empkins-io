@@ -24,6 +24,7 @@ from empkins_io.datasets.d03.micro_prestudy.helper import (
     load_hr_synced,
     load_mis_data,
 )
+from empkins_io.utils._participant import _rename_subject_to_participant
 from empkins_io.utils._types import path_t, str_t
 from tpcp import Dataset
 
@@ -81,10 +82,10 @@ class MicroPreStudyDataset(Dataset):
     def video_path(self) -> path_t:
         if any([self.is_single("phase"), self.is_single("subphase"), self.is_single(None), self.is_single("artifact")]):
             raise ValueError("Video data not be accessed for individual phases, subphases, or artifacts!")
-        if not self.is_single(["subject", "condition", "study_part"]):
+        if not self.is_single(["participant", "condition", "study_part"]):
             raise ValueError("Video data only be accessed for an individual study part!")
         return get_video_path(
-            self.base_path, self.index["subject"][0], self.index["condition"][0], self.index["study_part"][0]
+            self.base_path, self.index["participant"][0], self.index["condition"][0], self.index["study_part"][0]
         )
 
     @property
@@ -117,11 +118,11 @@ class MicroPreStudyDataset(Dataset):
                 f"{saliva_type} data can not be accessed for individual study parts, phases, subphases, or artifacts!"
             )
         data_path = self.base_path.joinpath(f"saliva/processed/empkins_micro_{saliva_type}.csv")
-        data = load_long_format_csv(data_path)
+        data = _rename_subject_to_participant(load_long_format_csv(data_path))
 
-        subject_ids = self.index["subject"].unique()
+        subject_ids = self.index["participant"].unique()
         conditions = self.index["condition"].unique()
-        return multi_xs(multi_xs(data, subject_ids, level="subject"), conditions, level="condition")
+        return multi_xs(multi_xs(data, subject_ids, level="participant"), conditions, level="condition")
 
     @property
     def ecg(self) -> dict[str, pd.DataFrame] | pd.DataFrame:
@@ -132,7 +133,7 @@ class MicroPreStudyDataset(Dataset):
 
         return ecg_func(
             self.base_path,
-            self.index["subject"][0],
+            self.index["participant"][0],
             self.index["condition"][0],
             self.index["study_part"][0],
             phases,
@@ -150,7 +151,7 @@ class MicroPreStudyDataset(Dataset):
 
         return hr_ecg_func(
             self.base_path,
-            self.index["subject"][0],
+            self.index["participant"][0],
             self.index["condition"][0],
             self.index["study_part"][0],
             phases,
@@ -171,7 +172,7 @@ class MicroPreStudyDataset(Dataset):
 
         return mis_func(
             self.base_path,
-            self.index["subject"][0],
+            self.index["participant"][0],
             self.index["condition"][0],
             self.index["study_part"][0],
             phases,
@@ -190,7 +191,7 @@ class MicroPreStudyDataset(Dataset):
         hr_synced_func = _cached_load_hr_synced if self.use_cache else load_hr_synced
         return hr_synced_func(
             self.base_path,
-            self.index["subject"][0],
+            self.index["participant"][0],
             self.index["condition"][0],
             self.index["study_part"][0],
             phases,
@@ -210,7 +211,7 @@ class MicroPreStudyDataset(Dataset):
     def _emotion(self, emotion_type: str):
         if any([self.is_single(None), self.is_single("artifact")]):
             raise ValueError("Emotion data not be accessed for individual artifacts!")
-        if not self.is_single(["subject", "condition", "study_part"]):
+        if not self.is_single(["participant", "condition", "study_part"]):
             raise ValueError("Emotion data only be accessed for an individual study part!")
         if emotion_type == "emotion":
             emotion_func = _cached_load_emotion_data if self.use_cache else load_emotion_data
@@ -223,7 +224,7 @@ class MicroPreStudyDataset(Dataset):
 
         return emotion_func(
             self.base_path,
-            self.index["subject"][0],
+            self.index["participant"][0],
             self.index["condition"][0],
             self.index["study_part"][0],
             phases,
@@ -233,9 +234,9 @@ class MicroPreStudyDataset(Dataset):
 
     @property
     def export_paths(self) -> dict[str, path_t]:
-        if not self.is_single(["subject", "condition"]):
+        if not self.is_single(["participant", "condition"]):
             print("Only supported for a single participant and condition!")
-        subject_id = self.index["subject"][0]
+        subject_id = self.index["participant"][0]
         condition = self.index["condition"][0]
         video_path_proc = self.base_path.joinpath(f"data_per_subject/{subject_id}/{condition}/video/processed")
         mkdirs(video_path_proc)
@@ -256,7 +257,7 @@ class MicroPreStudyDataset(Dataset):
         return phases, subphases
 
     def _check_access(self, prop: str_t):
-        if not self.is_single(["subject", "condition", "study_part"]):
+        if not self.is_single(["participant", "condition", "study_part"]):
             raise ValueError(f"{prop} can only be accessed for an individual study part!")
 
     def _check_artifact(self, prop: str_t) -> str_t:
