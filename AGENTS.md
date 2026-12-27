@@ -9,9 +9,9 @@ here can break empkins-macro and downstream analyses. OpenVida must never become
 
 ## Environment
 
-- Use the existing project environment in `.venv` of the main checkout (Python 3.11, extras `opencv` and `psg`, and
-  the `dev` group installed). Do not create new virtual environments, conda environments, or tox/nox environments,
-  and do not use `pip install`.
+- Use the existing project environment in `.venv` of the main checkout (Python 3.11, extras `opencv`, `psg`, and
+  `hdf`, and the `dev` group installed). Do not create new virtual environments, conda environments, or tox/nox
+  environments, and do not use `pip install`.
 - Run every tool through uv without syncing: `uv run --no-sync <command>`.
 - Never run a plain `uv sync`: it removes the extras from the environment. If dependencies really have to change,
   ask first. In the main checkout, edit `pyproject.toml` (or use `uv add`), run `uv lock`, and run

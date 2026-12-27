@@ -98,3 +98,28 @@ def test_empatica_save_recording(monkeypatch, method, deprecated):
     assert list(stored) == [("recording.h5", "eda")]
     pd.testing.assert_frame_equal(stored["recording.h5", "eda"], data)
     assert [(w.category, w.filename) for w in record] == ([(FutureWarning, __file__)] if deprecated else [])
+
+
+def test_empatica_save_recording_writes_hdf5(monkeypatch, tmp_path):
+    pytest.importorskip("tables", reason="requires the optional extra `hdf`")
+    from empkins_io.sensors.empatica import EmpaticaRecording
+
+    index = pd.date_range("2024-01-01 12:00", periods=3, freq="250ms", tz="Europe/Berlin", name="time")
+    data = {
+        "eda": pd.DataFrame({"eda": [0.1, 0.2, 0.3]}, index=index),
+        "temperature": pd.DataFrame({"temperature": [30.0, 30.5, 31.0]}, index=index),
+        "bvp": pd.DataFrame(),
+    }
+    for sensor, df in data.items():
+        monkeypatch.setattr(EmpaticaRecording, sensor, df)
+    # skip the constructor, which reads avro files
+    recording = object.__new__(EmpaticaRecording)
+
+    path = tmp_path / "recording.h5"
+    with pytest.warns(UserWarning, match="There is no bvp data"):
+        recording.save_recording(path, sensors=list(data))
+
+    with pd.HDFStore(path, mode="r") as store:
+        assert sorted(store.keys()) == ["/eda", "/temperature"]
+    for sensor in ("eda", "temperature"):
+        pd.testing.assert_frame_equal(pd.read_hdf(path, key=sensor), data[sensor], check_freq=False)

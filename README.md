@@ -46,7 +46,7 @@ Tasks (run with `uv run poe <task>`):
 - `deps_remote`: sync to the lock with all extras and show the status (back to PyPI / git versions).
 - `deps_status`: show version, source, git branch/dirty state and requirement check of the relevant packages.
 
-A plain `uv sync` also restores the remote versions but drops the extras of this project (`opencv`, `psg`); use
+A plain `uv sync` also restores the remote versions but drops the extras of this project (`opencv`, `psg`, `hdf`); use
 `poe deps_remote` instead (or `uv sync --locked --all-extras --group dev`). The sync arguments can be overridden with
 `UV_DEPS_SYNC_ARGS`, which must still include the group that provides poe and `packaging` (e.g. `--group dev`).
 
@@ -67,4 +67,5 @@ clip = VideoClipCutter(start_time=t_start, end_time=t_end).transform(video).outp
 
 ## Optional backends
 
-Install `empkins-io[opencv]` for video checks and `empkins-io[psg]` for EDF/PSG loading.
+Install `empkins-io[opencv]` for video checks, `empkins-io[psg]` for EDF/PSG loading, and
+`empkins-io[hdf]` for reading and writing pandas HDF5 files (`EmpaticaRecording.save_recording`, RadarCardia datasets).

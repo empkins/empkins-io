@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `MicroBaseDataset.ecg_nilspod` provides the NilsPod chest ECG; `sampling_rate_ecg` does not apply to it. ([#28](https://github.com/empkins/empkins-io/pull/28))
 - `MicroBaseDataset` emits a `UserWarning` naming timelog phases that end after the next one starts (`Pause_2` within `Talk` and `Pause_4` within `Math` are expected and do not warn). ([#28](https://github.com/empkins/empkins-io/pull/28))
+- New optional extra `hdf` (PyTables), which is needed to read and write pandas HDF5 files: `EmpaticaRecording.save_recording` and the RadarCardia datasets. Without PyTables, these raise an `ImportError`, as before.
 
 ### Fixed
 

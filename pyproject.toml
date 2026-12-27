@@ -33,6 +33,7 @@ Repository = "https://github.com/empkins/empkins-io"
 [project.optional-dependencies]
 opencv = ["opencv-python>=4.8,<5"]
 psg = ["mne>=1.2,<2"]
+hdf = ["tables>=3.9,<4"]
 
 [dependency-groups]
 dev = ["pytest>=8,<10", "pytest-cov>=6,<8", "numpydoc>=1.8", "ruff>=0.9,<1", "poethepoet>=0.32,<1", "tomli>=2; python_version < '3.11'"]
