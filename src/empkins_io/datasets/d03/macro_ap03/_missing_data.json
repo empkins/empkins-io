@@ -43,16 +43,7 @@
     ["VP_157", "tsst"]
   ],
   "subsets_shorter_phases_body_video": [
-    ["VP_059", "tsst"],
-    ["VP_064", "tsst"],
-    ["VP_098", "ftsst"],
-    ["VP_103", "tsst"],
-    ["VP_110", "ftsst"],
-    ["VP_118", "tsst"],
-    ["VP_126", "ftsst"],
-    ["VP_139", "tsst"],
-    ["VP_146", "ftsst"],
-    ["VP_151", "ftsst"]
+    ["VP_098", "ftsst"]
   ],
   "subsets_dropped_out": [
     ["VP_037", "tsst"],
