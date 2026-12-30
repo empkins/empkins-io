@@ -37,22 +37,14 @@
     ["VP_101", "tsst"],
     ["VP_102", "ftsst"],
     ["VP_112", "ftsst"],
+    ["VP_118", "ftsst"],
     ["VP_119", "tsst"],
     ["VP_122", "tsst"],
     ["VP_125", "tsst"],
     ["VP_157", "tsst"]
   ],
   "subsets_shorter_phases_body_video": [
-    ["VP_059", "tsst"],
-    ["VP_064", "tsst"],
-    ["VP_098", "ftsst"],
-    ["VP_103", "tsst"],
-    ["VP_110", "ftsst"],
-    ["VP_118", "tsst"],
-    ["VP_126", "ftsst"],
-    ["VP_139", "tsst"],
-    ["VP_146", "ftsst"],
-    ["VP_151", "ftsst"]
+    ["VP_098", "ftsst"]
   ],
   "subsets_dropped_out": [
     ["VP_037", "tsst"],
