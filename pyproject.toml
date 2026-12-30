@@ -24,6 +24,7 @@ dependencies = [
     "click>=8",
     "h5py>=3.8,<4",
     "resampy>=0.4.2,<0.5",
+    "numba>=0.59",  # Prevent resampy from resolving to obsolete numba versions on newer Python/NumPy.
     "avro>=1.11.3,<2",
 ]
 
