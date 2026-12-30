@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- Wheel installation on Python 3.12 and newer: require `numba>=0.59` to prevent dependency resolution from selecting obsolete Numba versions that cannot build on supported Python versions.
+- Wheel installation on Python 3.12 to 3.14: require `numba>=0.59` to prevent dependency resolution from selecting obsolete Numba versions that cannot build on supported Python versions.
 - Runtime errors in sensor/IO code: `eo_mbs` loads npz files from the full path (not the current working directory) inside a context manager; `CalcData` export uses the pandas-2 `lineterminator` argument; PSG folder loading builds paths with `Path` and PSG `load_data` accepts `str` paths; openpose raises `ValueError` if no pose detections are found; Calc/CenterOfMass processors accept `filter_params=None`. ([#19](https://github.com/empkins/empkins-io/pull/19))
 - `SyncedDataset.align_and_cut_m_sequence` raises `ValueError` for constant or non-finite sync signals; `add_dataset` rejects NaN, infinite and boolean sampling rates. ([#20](https://github.com/empkins/empkins-io/pull/20))
 - emRad converter: SQLite is opened read-only; `EmradRecording.from_hd5_file` closes the file. ([#22](https://github.com/empkins/empkins-io/pull/22))
